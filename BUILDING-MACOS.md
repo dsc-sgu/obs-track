@@ -42,6 +42,8 @@ TRACK_JOBS=2 ./scripts/macos/Setup.command \
 
 ## Installation and Uninstallation
 
+For prebuilt releases, see [Installing OBS Tracking Person on macOS](INSTALL-MACOS.md).
+
 Close OBS Studio and run the following command from the project directory:
 
 ```bash

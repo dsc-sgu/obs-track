@@ -261,7 +261,7 @@ def release(revision, identity=None, profile=None):
             "scripts/macos/Install.command",
             "scripts/macos/Uninstall.command",
             "scripts/macos/plugin.sh",
-            "INSTALL-MACOS.txt",
+            "INSTALL-MACOS.md",
         ):
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(c.ROOT / rel, folder / rel)

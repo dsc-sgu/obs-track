@@ -18,8 +18,24 @@ GPU Support: Linux, macOS.
 - Thumbnail settings (size, scaling, dead zone, vertical offset)
 - Model configuration (performance (CPU/GPU), motion smoothness, FPS limit, frame scale for recognition)
 
-## Building
+## Installing
 
-The plugin was built and tested on MacOS (13+), Windows and Linux (Ubuntu, ALT Linux).
+### Linux
 
-The build instructions for each operating system are located in the root directory.
+For native OBS on x86_64, use `obs-track-filter-linux-x86_64.tar.gz`. The same archive has been tested on Ubuntu 24.04, ALT Regular and Arch Linux. It is not intended for Flatpak OBS.
+
+Extract the entire `obs-track-filter` folder into `~/.config/obs-studio/plugins/` (or `$XDG_CONFIG_HOME/obs-studio/plugins/` if set). For example:
+
+```bash
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins"
+mkdir -p -- "$plugins"
+tar -xzf obs-track-filter-linux-x86_64.tar.gz -C "$plugins"
+```
+
+## Building from source
+
+The plugin was built and tested on MacOS (13+), Windows and Linux (Ubuntu, ALT Regular).
+
+- Linux: [build from source](BUILDING-LINUX.md).
+- macOS: [build from source](BUILDING-MACOS.md).
+- Windows: [build and install](BUILDING-WINDOWS.md).

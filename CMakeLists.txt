@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(obs-track-filter LANGUAGES C CXX)
+project(obs-track-filter VERSION 0.8.3 LANGUAGES C CXX)
 
 if(NOT WIN32 AND NOT UNIX AND NOT APPLE)
   message(FATAL_ERROR "Unsupported operating system")
@@ -190,17 +190,43 @@ elseif(APPLE)
   install(FILES data/locale/en-US.ini data/locale/ru-RU.ini DESTINATION "${contents}/Resources/locale")
 else()
   include(GNUInstallDirs)
+  option(TRACK_LINUX_PORTABLE "Stage a user-installed Linux plugin directory" ON)
+  set(TRACK_PRIVATE_OPENCV_DIR "" CACHE PATH "Private OpenCV SONAME files and OpenCV-LICENSE")
+  if(TRACK_LINUX_PORTABLE)
+    set(track_linux_bin "obs-track-filter/bin/64bit")
+    set(track_linux_data "obs-track-filter/data")
+    foreach(input TRACK_MEDIAPIPE_BRIDGE_LIBRARY TRACK_POSE_MODEL)
+      if(NOT EXISTS "${${input}}")
+        message(FATAL_ERROR "Set ${input} to stage a complete Linux plugin")
+      endif()
+    endforeach()
+    if(TRACK_PRIVATE_OPENCV_DIR)
+      # Install real files under their SONAME, not symlinks back into a build prefix.
+      file(GLOB track_cv_files CONFIGURE_DEPENDS "${TRACK_PRIVATE_OPENCV_DIR}/libopencv_*.so.*")
+      if(NOT track_cv_files OR NOT EXISTS "${TRACK_PRIVATE_OPENCV_DIR}/OpenCV-LICENSE")
+        message(FATAL_ERROR "TRACK_PRIVATE_OPENCV_DIR needs OpenCV SONAME files and OpenCV-LICENSE")
+      endif()
+      foreach(cv_file IN LISTS track_cv_files)
+        if(IS_SYMLINK "${cv_file}")
+          message(FATAL_ERROR "Expected a regular private OpenCV file: ${cv_file}")
+        endif()
+      endforeach()
+      install(FILES ${track_cv_files} DESTINATION "${track_linux_bin}/obs-track-filter-runtime/opencv")
+      install(FILES "${TRACK_PRIVATE_OPENCV_DIR}/OpenCV-LICENSE" DESTINATION "obs-track-filter/licenses")
+    endif()
+  else()
+    set(track_linux_bin "${CMAKE_INSTALL_LIBDIR}/obs-plugins")
+    set(track_linux_data "${CMAKE_INSTALL_DATADIR}/obs/obs-plugins/obs-track-filter")
+  endif()
   set_target_properties(obs-track-filter PROPERTIES
     BUILD_RPATH "$ORIGIN"
     INSTALL_RPATH "$ORIGIN"
   )
-  install(TARGETS obs-track-filter
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/obs-plugins)
-  install(DIRECTORY data/effects data/locale
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/obs/obs-plugins/obs-track-filter)
+  install(TARGETS obs-track-filter LIBRARY DESTINATION "${track_linux_bin}")
+  install(DIRECTORY data/effects data/locale DESTINATION "${track_linux_data}")
   if(TRACK_POSE_MODEL AND EXISTS "${TRACK_POSE_MODEL}")
     install(FILES "${TRACK_POSE_MODEL}"
-      DESTINATION ${CMAKE_INSTALL_DATADIR}/obs/obs-plugins/obs-track-filter/mediapipe
+      DESTINATION "${track_linux_data}/mediapipe"
       RENAME pose_landmarker_lite.task)
   else()
     message(WARNING "Set TRACK_POSE_MODEL to the Pose Landmarker Lite .task bundle for tracking")
@@ -209,7 +235,7 @@ else()
   if(TRACK_MEDIAPIPE_BRIDGE_LIBRARY AND (EXISTS "${TRACK_MEDIAPIPE_BRIDGE_LIBRARY}" OR TRACK_LINUX_BRIDGE_BUILD_OUTPUT))
     file(REAL_PATH "${TRACK_MEDIAPIPE_BRIDGE_LIBRARY}" linux_bridge)
     install(FILES "${linux_bridge}"
-      DESTINATION ${CMAKE_INSTALL_LIBDIR}/obs-plugins/obs-track-filter-runtime
+      DESTINATION "${track_linux_bin}/obs-track-filter-runtime"
       RENAME libtrack_mediapipe.so)
     set_property(TARGET obs-track-filter APPEND PROPERTY LINK_DEPENDS "${TRACK_MEDIAPIPE_BRIDGE_LIBRARY}")
     add_custom_command(TARGET obs-track-filter POST_BUILD

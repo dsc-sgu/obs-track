@@ -4,7 +4,11 @@ set -euo pipefail
 src=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 work=${TRACK_WORK_DIR:-$HOME/build/obs-tracking-person-0.7.0}
 mp=${TRACK_MEDIAPIPE_ROOT:-$work/mediapipe-v0.10.35}
-build="$src/build/linux"
+. /etc/os-release
+arch=$(uname -m)
+profile="$ID${VERSION_ID:+-$VERSION_ID}-$arch"
+build=${TRACK_BUILD_DIR:-$src/build/linux-$profile}
+cv_work=${TRACK_OPENCV_WORK_DIR:-$src/build/opencv-$ID-$arch}
 jobs=${TRACK_JOBS:-1}
 if command -v clang-18 >/dev/null && command -v clang++-18 >/dev/null; then
   cc=${CC:-clang-18}
@@ -13,59 +17,52 @@ else
   cc=${CC:-clang}
   cxx=${CXX:-clang++}
 fi
-# Fedora's libobs.pc can report /usr/lib even when OBS scans /usr/lib64.
-. /etc/os-release
-if [[ $ID == fedora ]]; then
-  libdir=$(rpm --eval '%{_libdir}')
-elif command -v dpkg-architecture >/dev/null; then
-  libdir="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
-else
-  libdir=$(pkg-config --variable=libdir libobs)
+if [[ -z ${TRACK_RUNTIME_DIR:-} ]]; then
+  cc=$(command -v -- "$cc")
+  cxx=$(command -v -- "$cxx")
 fi
-[[ $libdir == /usr/lib || $libdir == /usr/lib/* || $libdir == /usr/lib64 ]] || {
-  echo "Expected a native system OBS SDK, found libdir '$libdir'." >&2; exit 1;
-}
-librel=${libdir#/usr/}
+case $arch in x86_64|aarch64) ;; *) echo "Unsupported architecture: $arch" >&2; exit 2 ;; esac
 mkdir -p -- "$work" "$build"
+build=$(realpath -- "$build")
+cv_work=$(realpath -m -- "$cv_work")
+export TRACK_OPENCV_WORK_DIR="$cv_work"
 mp=$(realpath -m -- "$mp")
 exec 9>"$build/.build.lock"
 flock -x 9
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'TRACK_JOBS must be positive' >&2; exit 2; }
 cmake --version
-opencv_version=$(pkg-config --modversion opencv4)
-printf 'Building with OpenCV %s\n' "$opencv_version"
+cv_sdk="$cv_work/sdk"
+cv_runtime="$cv_work/runtime"
 bridge="$build/bridge/libtrack_mediapipe.so"
 stamp="$build/bridge/inputs.sha256"
 bridge_inputs=(bridge/BUILD.bazel bridge/bridge-exports.map bridge/opencv_linux.BUILD
                bridge/track_mediapipe_tasks_bridge.cc include/track_mediapipe_bridge.h)
 bridge_signature() {
   (cd -- "$src"; sha256sum -- "${bridge_inputs[@]}")
-  printf '%s\n' "$opencv_version" "$libdir" "$mp"
-  sha256sum -- "$bridge"
+  printf '%s\n' "$profile" "$cc" "$cxx" "$mp"
+  "$cc" --version
+  "$cxx" --version
+  sha256sum -- "$bridge" "$cv_runtime"/libopencv_*.so.*
 }
 reuse_bridge=false
-if [[ ${1:-} == --reuse-bridge || ${1:-} == --plugin-only ]]; then
-  if (( $# != 1 )); then
-    echo 'The plugin-only build takes no extra Bazel options' >&2
-    exit 2
-  fi
+if [[ -n ${TRACK_RUNTIME_DIR:-} ]]; then
+  # Explicit prebuilt input; verify the same staged dependencies as a fresh build.
+  runtime=$(realpath -e -- "$TRACK_RUNTIME_DIR")
+  bridge="$runtime/libtrack_mediapipe.so"
+  cv_runtime="$runtime/opencv"
   reuse_bridge=true
-  if [[ ! -s "$bridge" || ! -f "$stamp" ]] || ! bridge_signature | cmp -s -- "$stamp" -; then
-    # The explicit recovery option also accepts the Bazel output of earlier kits.
-    previous="$mp/bazel-bin/track_obs_tasks_bridge/libtrack_mediapipe.so"
-    if [[ $1 == --reuse-bridge && -s "$previous" ]]; then
-      bridge=$(realpath -e -- "$previous")
-    else
-      echo 'Bridge cache missing or changed. Run bash scripts/linux/rebuild.sh to refresh it.' >&2
-      exit 1
-    fi
+fi
+if [[ ${1:-} == --plugin-only ]]; then
+  (( $# == 1 )) || { echo 'The plugin-only build takes no extra Bazel options' >&2; exit 2; }
+  reuse_bridge=true
+  if [[ -z ${TRACK_RUNTIME_DIR:-} ]] && { [[ ! -s "$bridge" || ! -f "$stamp" ]] || ! bridge_signature | cmp -s -- "$stamp" -; }; then
+    echo 'Bridge cache missing or changed. Run scripts/linux/build.sh to refresh it.' >&2
+    exit 1
   fi
 fi
 
 build_bridge() {
-  local bazel bazel_arch tmp opencv include cv_config pkg
-  cc=$(command -v -- "$cc")
-  cxx=$(command -v -- "$cxx")
+  local bazel bazel_arch tmp opencv include pkg
   "$cc" --version
   # The same checkout and Bazel output base can serve the older one-person build.
   if [[ ! -d "$mp" ]]; then
@@ -100,21 +97,13 @@ build_bridge() {
     fi
   fi
 
-  # Expose Ubuntu's split OpenCV headers without editing MediaPipe's WORKSPACE.
+  # Feed Bazel headers and libraries from the same private OpenCV build.
   opencv="$build/opencv-repo"
   mkdir -p "$opencv"
   printf 'workspace(name = "linux_opencv")\n' > "$opencv/WORKSPACE"
-  include=$(pkg-config --variable=includedir opencv4)
-  if [[ ! -f "$include/opencv2/core.hpp" ]]; then include="$include/opencv4"; fi
+  include="$cv_sdk/include/opencv4"
   [[ -f "$include/opencv2/core.hpp" ]] || { echo "Missing OpenCV headers: $include" >&2; return 1; }
   ln -sfn -- "$include" "$opencv/headers"
-  # Debian splits generated OpenCV headers into its multiarch include tree.
-  cv_config="/usr/include/$(gcc -dumpmachine)"
-  if [[ -d "$cv_config/opencv4/opencv2" ]]; then
-    ln -sfn -- "$cv_config" "$opencv/multiarch"
-  else
-    ln -sfn -- "$(dirname -- "$include")" "$opencv/multiarch"
-  fi
   cp -- "$src/bridge/opencv_linux.BUILD" "$opencv/BUILD.bazel"
 
   pkg="$mp/track_obs_tasks_bridge"
@@ -127,6 +116,7 @@ build_bridge() {
       --repo_env=CC="$cc" --repo_env=CXX="$cxx" \
       --repo_env=HERMETIC_PYTHON_VERSION=3.12 --repo_env=TF_PYTHON_VERSION=3.12 \
       --override_repository="linux_opencv=$opencv" \
+      --linkopt="-L$cv_sdk/lib" --linkopt="-Wl,-rpath-link,$cv_sdk/lib" \
       --cxxopt=-std=c++20 --host_cxxopt=-std=c++20 \
       --copt=-DMESA_EGL_NO_X11_HEADERS --copt=-DEGL_NO_X11 \
       --define=xnn_enable_avxvnniint8=false \
@@ -159,12 +149,15 @@ fi
 model=$(realpath -- "$model")
 
 if [[ $reuse_bridge == false ]]; then
+  bash "$src/scripts/linux/build-opencv.sh"
   mkdir -p -- "$(dirname -- "$mp")" "$build/bridge"
   # Different copies of the plugin can share the same MediaPipe checkout.
   exec 8>"${mp%/}.track-obs.lock"
   flock -x 8
   build_bridge "$@"
-  install -C -m 755 -- "$mp/bazel-bin/track_obs_tasks_bridge/libtrack_mediapipe.so" "$bridge"
+  install -m 755 -- "$mp/bazel-bin/track_obs_tasks_bridge/libtrack_mediapipe.so" "$bridge.tmp"
+  patchelf --set-rpath '$ORIGIN/opencv' "$bridge.tmp"
+  mv -f -- "$bridge.tmp" "$bridge"
   bridge_signature > "$stamp.tmp"
   mv -f -- "$stamp.tmp" "$stamp"
   exec 8>&-
@@ -214,15 +207,11 @@ PY
 sdk_args=()
 if [[ -n "${libobs_DIR:-}" ]]; then
   sdk_args+=("-Dlibobs_DIR=$libobs_DIR")
-elif [[ -z "${CMAKE_PREFIX_PATH:-}" ]]; then
-  if obs_config=$(dpkg-query -L libobs-dev 2>/dev/null | awk '/\/(libobsConfig|libobs-config)\.cmake$/ {print}'); then
-    if [[ -f "$obs_config" ]]; then sdk_args+=("-Dlibobs_DIR=$(dirname -- "$obs_config")"); fi
-  fi
 fi
 cmake -S "$src" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   "${sdk_args[@]}" \
   -DTRACK_BUILD_PLUGIN=ON -DTRACK_ENABLE_DOCK=ON -DTRACK_BUILD_TESTS=ON \
-  -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR:STRING="$librel" \
+  -DTRACK_LINUX_PORTABLE=ON -DTRACK_PRIVATE_OPENCV_DIR:PATH="$cv_runtime" \
   -DTRACK_MEDIAPIPE_BRIDGE_LIBRARY:FILEPATH="$bridge" -DTRACK_POSE_MODEL:FILEPATH="$model"
 cmake --build "$build" --parallel "$jobs"
 env -u TRACK_MEDIAPIPE_BRIDGE ctest --test-dir "$build" --output-on-failure
@@ -236,18 +225,20 @@ cleanup_stage() {
   rm -rf -- "$next"
 }
 trap cleanup_stage EXIT
-CMAKE_INSTALL_MODE=COPY DESTDIR="$stage" cmake --install "$build"
-python3 "$src/scripts/linux/package.py" --record-opencv --stage "$stage"
+CMAKE_INSTALL_MODE=COPY cmake --install "$build" --prefix "$stage"
+python3 "$src/scripts/linux/package-archive.py" --check --stage "$stage"
+bundle="$stage/obs-track-filter"
 env -u TRACK_MEDIAPIPE_BRIDGE "$build/bridge-frame-check" \
-  "$stage$libdir/obs-plugins/obs-track-filter-runtime/libtrack_mediapipe.so" \
-  "$stage/usr/share/obs/obs-plugins/obs-track-filter/mediapipe/pose_landmarker_lite.task"
+  "$bundle/bin/64bit/obs-track-filter-runtime/libtrack_mediapipe.so" \
+  "$bundle/data/mediapipe/pose_landmarker_lite.task"
 if [[ ${TRACK_CHECK_GPU:-0} == 1 ]]; then
   env -u TRACK_MEDIAPIPE_BRIDGE "$build/bridge-frame-check" \
-    "$stage$libdir/obs-plugins/obs-track-filter-runtime/libtrack_mediapipe.so" \
-    "$stage/usr/share/obs/obs-plugins/obs-track-filter/mediapipe/pose_landmarker_lite.task" --gpu
+    "$bundle/bin/64bit/obs-track-filter-runtime/libtrack_mediapipe.so" \
+    "$bundle/data/mediapipe/pose_landmarker_lite.task" --gpu
 fi
 if [[ -e "$build/stage" || -L "$build/stage" ]]; then
   mv -T -- "$build/stage" "$next/previous"
 fi
 mv -T -- "$stage" "$build/stage"
-printf 'Ready to install: %s\n' "$build/stage"
+printf 'Stage ready: %s\n' "$build/stage"
+printf 'Package: python3 scripts/linux/package-archive.py --stage %q\n' "$build/stage"
