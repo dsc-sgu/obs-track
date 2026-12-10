@@ -1,9 +1,16 @@
 # Frontend ABI introduced in OBS 30.0; use Qt6 matching the OBS installation.
-if(WIN32 AND EXISTS "${Qt6_DIR}/Qt6Config.cmake")
+if(EXISTS "${Qt6_DIR}/Qt6Config.cmake")
   # WidgetsTools resolves sibling packages (CoreTools and GuiTools) by name.
   get_filename_component(_track_qt_packages "${Qt6_DIR}/.." ABSOLUTE)
   list(PREPEND CMAKE_PREFIX_PATH "${_track_qt_packages}")
   unset(_track_qt_packages)
+endif()
+if(APPLE AND NOT TARGET WrapOpenGL::WrapOpenGL)
+  # Qt 6.5's FindWrapOpenGL adds -framework AGL even when the SDK no
+  # longer ships it. Use CMake's OpenGL target without that legacy fallback.
+  find_package(OpenGL REQUIRED)
+  add_library(WrapOpenGL::WrapOpenGL INTERFACE IMPORTED)
+  target_link_libraries(WrapOpenGL::WrapOpenGL INTERFACE OpenGL::GL)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 set(TRACK_FRONTEND_INCLUDE "$ENV{TRACK_FRONTEND_INCLUDE}" CACHE PATH "Directory containing obs-frontend-api.h")
