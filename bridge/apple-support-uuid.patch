@@ -1,0 +1,10 @@
+--- a/crosstool/universal_exec_tool.bzl
++++ b/crosstool/universal_exec_tool.bzl
+@@ -39,7 +39,6 @@
+     -arch arm64 \
+     -arch x86_64 \
+     -Wl,-no_adhoc_codesign \
+-    -Wl,-no_uuid \
+     -O3 \
+     -o $@ \
+     $(SRCS)

@@ -1,0 +1,11 @@
+{
+  global:
+    track_mp_api_version;
+    track_mp_create;
+    track_mp_destroy;
+    track_mp_submit_rgba;
+    track_mp_latest_result;
+    track_mp_last_error;
+  local:
+    *;
+};

@@ -1,0 +1,29 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+licenses(["notice"])
+package(default_visibility = ["//visibility:public"])
+
+# Windows MediaPipe Tasks bridge for the OBS filter.
+cc_binary(
+    name = "track_mediapipe.dll",
+    srcs = [
+        "track_mediapipe_tasks_bridge.cc",
+        "track_mediapipe_bridge.h",
+    ],
+    copts = [
+        "/std:c++20",
+        "/EHsc",
+        "/utf-8",
+    ],
+    defines = ["TRACK_MP_BRIDGE_BUILD"],
+    linkshared = True,
+    linkstatic = True,
+    deps = [
+        "//mediapipe/framework/formats:image",
+        "//mediapipe/framework/formats:image_frame",
+        "//mediapipe/tasks/cc/core:base_options",
+        "//mediapipe/tasks/cc/vision/core:running_mode",
+        "//mediapipe/tasks/cc/vision/pose_landmarker:pose_landmarker",
+        "//mediapipe/tasks/cc/vision/pose_landmarker:pose_landmarker_result",
+    ],
+)

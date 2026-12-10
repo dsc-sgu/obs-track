@@ -1,0 +1,33 @@
+# Package the verified ELF files and keep their original bytes.
+%global debug_package %{nil}
+%global __brp_strip %{nil}
+%global __brp_strip_comment_note %{nil}
+%global __brp_strip_lto %{nil}
+%undefine __brp_add_determinism
+# The module and its private bridge do not provide system-wide libraries.
+%global __provides_exclude_from ^%{_libdir}/obs-plugins/.*$
+%global _build_id_links none
+
+Name:           obs-track-filter
+Version:        @VERSION@
+Release:        @REVISION@%{?dist}
+Summary:        Multi-person tracking filter and people dock for OBS Studio
+License:        @LICENSE@
+Source0:        payload.tar.gz
+ExclusiveArch:  x86_64 aarch64
+Requires:       obs-studio >= 30.0.0
+Requires:       libEGL.so.1()(64bit)
+Requires:       libGLESv2.so.2()(64bit)
+@OPENCV_REQUIRES@
+
+%description
+MediaPipe Pose Landmarker tracking with a Qt people dock for native OBS Studio.
+
+%install
+mkdir -p "%{buildroot}"
+tar -xzf "%{SOURCE0}" -C "%{buildroot}"
+
+%files
+%{_libdir}/obs-plugins/obs-track-filter.so
+%{_libdir}/obs-plugins/obs-track-filter-runtime/
+%{_datadir}/obs/obs-plugins/obs-track-filter/

@@ -1,0 +1,41 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:objc_library.bzl", "objc_library")
+
+licenses(["notice"])
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["apple-support-uuid.patch"])
+
+objc_library(
+    name = "metal_device",
+    srcs = ["metal_device.mm"],
+    hdrs = ["metal_device.h"],
+    sdk_frameworks = ["CoreGraphics", "Metal"],
+)
+
+# Native macOS bridge. MediaPipe registers both Metal and CPU calculators.
+cc_binary(
+    name = "libtrack_mediapipe.dylib",
+    srcs = [
+        "track_mediapipe_tasks_bridge.cc",
+        "track_mediapipe_bridge.h",
+    ],
+    copts = ["-fvisibility=hidden"],
+    additional_linker_inputs = [":macos.exports"],
+    linkopts = [
+        "-Wl,-exported_symbols_list,$(location :macos.exports)",
+        "-Wl,-headerpad_max_install_names",
+    ],
+    linkshared = True,
+    linkstatic = True,
+    deps = [
+        ":metal_device",
+        "//mediapipe/calculators/tensor:inference_calculator_metal",
+        "//mediapipe/framework/formats:image",
+        "//mediapipe/framework/formats:image_frame",
+        "//mediapipe/tasks/cc/core:base_options",
+        "//mediapipe/tasks/cc/vision/core:running_mode",
+        "//mediapipe/tasks/cc/vision/pose_landmarker:pose_landmarker",
+        "//mediapipe/tasks/cc/vision/pose_landmarker:pose_landmarker_result",
+    ],
+)

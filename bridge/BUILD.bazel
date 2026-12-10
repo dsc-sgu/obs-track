@@ -1,0 +1,23 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+licenses(["restricted"])
+package(default_visibility = ["//visibility:public"])
+
+# Linux and Windows use the same multi-person Tasks implementation.
+cc_binary(
+    name = "libtrack_mediapipe.so",
+    srcs = ["track_mediapipe_tasks_bridge.cc", "track_mediapipe_bridge.h"],
+    copts = ["-fvisibility=hidden"],
+    additional_linker_inputs = [":bridge-exports.map"],
+    linkopts = ["-Wl,--version-script=$(location :bridge-exports.map)"],
+    linkshared = True,
+    linkstatic = True,
+    deps = [
+        "//mediapipe/framework/formats:image",
+        "//mediapipe/framework/formats:image_frame",
+        "//mediapipe/tasks/cc/core:base_options",
+        "//mediapipe/tasks/cc/vision/core:running_mode",
+        "//mediapipe/tasks/cc/vision/pose_landmarker:pose_landmarker",
+        "//mediapipe/tasks/cc/vision/pose_landmarker:pose_landmarker_result",
+    ],
+)

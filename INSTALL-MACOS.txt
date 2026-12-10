@@ -1,0 +1,9 @@
+OBS Tracking Person 0.8.3 для macOS
+
+Распакуйте архив выпуска целиком. Выберите выпуск arm64 для OBS на Apple Silicon или x86_64 для OBS на Intel. Версия системы — macOS 13 или новее, OBS Studio — версии 30 или новее.
+
+Закройте OBS через Command-Q. Откройте scripts/macos/Install.command. Установщик развернёт obs-track-filter.plugin в ~/Library/Application Support/obs-studio/plugins/ для текущего пользователя. Модель и OpenCV 4.10.0 входят в пакет.
+
+Откройте OBS, добавьте к видеоисточнику фильтр «Отслеживание человека» и откройте одноимённую док-панель. По умолчанию включён CPU. Для проверки Metal выберите GPU в свойствах фильтра. Если на 4K-видео трекинг прерывается, переключитесь на CPU.
+
+Для обновления закройте OBS и запустите Install.command из нового выпуска. Для удаления закройте OBS и откройте scripts/macos/Uninstall.command.

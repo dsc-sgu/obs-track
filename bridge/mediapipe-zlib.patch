@@ -1,0 +1,16 @@
+--- a/third_party/zlib.diff
++++ b/third_party/zlib.diff
+@@ -60,3 +60,13 @@
+  // In darwin and perhaps other BSD variants off_t is a 64 bit value, hence no need for specific 64 bit functions
+  #define FOPEN_FUNC(filename, mode) fopen(filename, mode)
+  #define FTELLO_FUNC(stream) ftello(stream)
++diff --git a/zutil.h b/zutil.h
++--- a/zutil.h
+++++ b/zutil.h
++@@ -141,5 +141,5 @@
++-#if defined(MACOS) || defined(TARGET_OS_MAC)
+++#if (defined(MACOS) || defined(TARGET_OS_MAC)) && !defined(__APPLE__)
++ #  define OS_CODE  7
++ #  ifndef Z_SOLO
++ #    if defined(__MWERKS__) && __dest_os != __be_os && __dest_os != __win32_os
++ #      include <unix.h> /* for fdopen */

@@ -1,0 +1,39 @@
+--- a/mediapipe/tasks/cc/vision/pose_landmarker/pose_landmarker.h
++++ b/mediapipe/tasks/cc/vision/pose_landmarker/pose_landmarker.h
+@@ -179,6 +179,11 @@
+                            std::optional<core::ImageProcessingOptions>
+                                image_processing_options = std::nullopt);
+ 
++  // The tracking bridge verifies the inference backends after graph expansion.
++  const CalculatorGraphConfig& GetTrackingGraphConfig() const {
++    return runner_->GetGraphConfig();
++  }
++
+   // Shuts down the PoseLandmarker when all works are done.
+   absl::Status Close() { return runner_->Close(); }
+ 
+--- a/mediapipe/calculators/tensor/inference_calculator_metal.cc
++++ b/mediapipe/calculators/tensor/inference_calculator_metal.cc
+@@ -221,10 +221,22 @@
+   const auto& op_resolver = op_resolver_packet.Get();
+   tflite::InterpreterBuilder interpreter_builder(model, op_resolver);
+   AddDelegate(cc, &interpreter_builder);
++  RET_CHECK(delegate_) << "TensorFlow Lite could not create the Metal delegate.";
+   interpreter_builder.SetNumThreads(
+       cc->Options<mediapipe::InferenceCalculatorOptions>().cpu_num_thread());
+   RET_CHECK_EQ(interpreter_builder(&interpreter_), kTfLiteOk);
+   RET_CHECK(interpreter_);
++  // InterpreterBuilder has applied the delegates. Verify that Metal owns at
++  // least one executable partition of this model before binding its buffers.
++  bool has_metal_partition = false;
++  for (int index : interpreter_->execution_plan()) {
++    const auto* node = interpreter_->node_and_registration(index);
++    if (node && node->first.delegate == delegate_.get()) {
++      has_metal_partition = true;
++      break;
++    }
++  }
++  RET_CHECK(has_metal_partition) << "No model operations were delegated to Metal.";
+   MP_ASSIGN_OR_RETURN(
+       const auto& io_mapping,
+       InferenceIoMapper::GetInputOutputTensorNamesFromInterpreter(
