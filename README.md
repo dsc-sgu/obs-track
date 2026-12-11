@@ -34,7 +34,7 @@ tar -xzf obs-track-filter-linux-x86_64.tar.gz -C "$plugins"
 
 ## Building from source
 
-The plugin was built and tested on MacOS (13+), Windows and Linux (Ubuntu, ALT Regular).
+The plugin was built and tested on MacOS (13+), Windows and Linux (Ubuntu 24.04, ALT Regular, Arch).
 
 - Linux: [build from source](BUILDING-LINUX.md).
 - macOS: [build from source](BUILDING-MACOS.md).
