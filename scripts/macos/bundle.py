@@ -225,7 +225,7 @@ def release(revision, identity=None, profile=None):
         "--notary-profile requires a Developer ID signing identity.",
     )
     staged = verify_stage()
-    name = f"{c.NAME}_{c.VERSION}-{revision}_macos-{c.ARCH}"
+    name = f"{c.NAME}_{revision}_macos-{c.ARCH}"
     out = c.ROOT / "dist"
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
