@@ -1,133 +1,90 @@
-# OBS Tracking Person
+## Requirements
 
+- macOS 13 or later on `arm64` or `x86_64`;
+- [OBS Studio 30](https://github.com/obsproject/obs-studio/releases/tag/30.0.0);
+- Command Line Tools for Xcode, CMake 3.28 or later, Ninja, and Python 3.12.
 
-**Зависимости док-панели (с 0.8.0):** панель использует Qt6 Widgets и frontend API OBS. `Setup.command` скачивает Qt SDK из зависимостей OBS 30.0.0 (релиз 2023-11-03, SHA-256 проверяется). Для другой версии OBS укажите `TRACK_QT6_DIR` — каталог `Qt6Config.cmake` от совместимого Qt SDK. В `.plugin` Qt не копируется, используются frameworks приложения OBS; сборщик проверяет пути и архитектуру. Повторите `Setup.command` после обновления. После установки см. [DOCK.md](DOCK.md).
+## Build
 
-Плагин для OBS Studio на macOS, который удерживает выбранного человека в кадре.
-Он обрезает изображение до заданного размера и плавно перемещает область
-кадрирования вслед за человеком. Подходит для камеры и готовых видеозаписей.
+1. Install OBS Studio at `/Applications/OBS.app`.
 
-Плагин распознаёт позу с помощью MediaPipe Pose Landmarker Lite. Если в кадре
-несколько людей, можно выбрать, за кем следить. Обработка выполняется локально
-на CPU (по умолчанию) или GPU через Metal. В интерфейсе второй режим называется `GPU (Linux, macOS)`. В исходном комплекте отмечены сбои Metal на реальном 4K-видео; см. INSTALL-MACOS.txt.
-
-## Требования
-
-Для работы:
-
-- macOS 13 или новее;
-- OBS Studio 30 или новее;
-- плагин той же архитектуры, что и OBS: `arm64` для Apple Silicon или `x86_64`
-  для Intel.
-
-Для сборки дополнительно нужны Command Line Tools, CMake 3.28+, Ninja,
-Python 3.12 и доступ к интернету для загрузки зависимостей. Полный Xcode не нужен.
-
-## Сборка
-
-Установите OBS Studio в `/Applications/OBS.app`.
-
-Установите Command Line Tools и дождитесь завершения установки:
+2. Install the dependencies and wait for the installation to complete:
 
 ```bash
 xcode-select --install
-```
-
-Если инструменты уже установлены, повторно устанавливать их не нужно.
-Остальные зависимости можно установить через Homebrew:
-
-```bash
 brew install cmake ninja python@3.12
 ```
 
-Откройте Terminal и перейдите в каталог исходников. На Apple Silicon запускайте
-Terminal без Rosetta. Путь к проекту не должен содержать пробелы или двоеточия.
+3. Open Terminal and navigate to the source directory.
+On Apple silicon, run Terminal without Rosetta.
 
 ```bash
-cd /path/to/TrackingPerson-dock-0.8.3-qt-fix
+cd /path/to/obs-track
 export DEVELOPER_DIR=/Library/Developer/CommandLineTools
 
 TRACK_JOBS=2 ./scripts/macos/Setup.command --bazel-root "$PWD/.deps/bazel"
 TRACK_JOBS=2 ./scripts/macos/Build.command --check-gpu
 ```
 
-`scripts/macos/Setup.command` загружает зависимости и модель, затем собирает OpenCV.
-`scripts/macos/Build.command` собирает плагин, запускает тесты и проверяет обработку кадров
-на CPU и Metal. Первая сборка может занять несколько десятков минут.
-`TRACK_JOBS` задаёт число параллельных заданий сборки.
+- `Setup.command` downloads the dependencies and the model, then builds OpenCV.
+- `Build.command` builds the plugin, runs the tests, and checks frame processing. The initial build may take several tens of minutes.
+- `TRACK_JOBS` specifies the number of parallel build jobs.
 
-Если OBS установлен в другом месте, передайте его путь при подготовке:
+If OBS Studio is installed in a different location, specify its path during setup:
 
 ```bash
 TRACK_JOBS=2 ./scripts/macos/Setup.command \
-  --obs "/путь/к/OBS.app" \
+  --obs "/path/to/OBS.app" \
   --bazel-root "$PWD/.deps/bazel"
 ```
 
-После успешной сборки архив плагина находится в
-`stage/arm64/obs-track-filter-arm64.zip` или
-`stage/x86_64/obs-track-filter-x86_64.zip`.
+4. Once the build completes successfully, the plugin archive will be available in `stage`.
 
-## Установка и удаление
+## Installation and Uninstallation
 
-Закройте OBS через **⌘Q** и запустите из каталога проекта:
+Close OBS Studio and run the following command from the project directory:
 
 ```bash
 ./scripts/macos/Install.command
 ```
 
-Если вы получили готовый дистрибутив, распакуйте его целиком и запустите
-`scripts/macos/Install.command` из распакованной папки. Для установки готового пакета
-инструменты сборки не нужны: модель и библиотеки уже включены в него.
+To update, close OBS Studio and repeat the installation using the new package.
 
-Плагин устанавливается для текущего пользователя:
-
-```text
-~/Library/Application Support/obs-studio/plugins/obs-track-filter.plugin
-```
-
-Для обновления закройте OBS и повторите установку из нового пакета.
-Для удаления закройте OBS и выполните:
+To uninstall, close OBS Studio and run:
 
 ```bash
 ./scripts/macos/Uninstall.command
 ```
 
-## Пересборка после изменений
+## Rebuilding After Changes
 
-Обычная пересборка использует существующий кэш зависимостей:
+A standard rebuild uses the existing dependency cache:
 
 ```bash
 TRACK_JOBS=2 ./scripts/macos/Rebuild.command --check-gpu
 ```
 
-Если менялись только файлы в `src/`, тесты, шейдер или перевод, можно
-пропустить сборку моста MediaPipe:
+If only files in `src/` have changed, you can skip building the MediaPipe bridge:
 
 ```bash
 TRACK_JOBS=2 ./scripts/macos/Rebuild.command --plugin-only --check-gpu
 ```
 
-После изменения параметров сборки OpenCV повторите `scripts/macos/Setup.command`
-с прежними путями OBS и кэша, затем запустите сборку.
-Если переместили каталог проекта, также повторите подготовку.
+After changing the OpenCV build options, run `Setup.command` again using the same OBS Studio and cache paths, then start the build. If you have moved the project directory, repeat the setup process as well.
 
-После пересборки закройте OBS и запустите `scripts/macos/Install.command`.
+After rebuilding, close OBS Studio and run `Install.command`.
 
-## Создание дистрибутива
+## Packaging
 
-После сборки выполните:
+After building, run:
 
 ```bash
 ./scripts/macos/Package.command --revision 1
 ```
 
-Архив для передачи пользователям появится в `dist/`. Он содержит установщик,
-команду удаления, инструкцию и пакет плагина. Для следующего выпуска укажите
-новый номер ревизии.
+The distribution archive will be available in `dist/`. It contains the installer, an uninstall command, instructions, and the plugin package. For the next release, specify a new version number.
 
-По умолчанию используется локальная подпись ad hoc без нотарификации Apple.
-Для подписи Developer ID и отправки на нотарификацию:
+By default, local ad hoc code signing is used without Apple notarization. To sign with a Developer ID certificate and submit for notarization:
 
 ```bash
 ./scripts/macos/Package.command --revision 1 \
@@ -135,4 +92,4 @@ TRACK_JOBS=2 ./scripts/macos/Rebuild.command --plugin-only --check-gpu
   --notary-profile "PROFILE"
 ```
 
-Сертификат подписи и профиль `notarytool` должны быть настроены заранее.
+The signing certificate and `notarytool` profile must be configured in advance.
