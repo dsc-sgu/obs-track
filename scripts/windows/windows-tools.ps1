@@ -1,6 +1,62 @@
-﻿# Development helpers. The end-user ZIP does not depend on these tools.
-Set-StrictMode -Version 2.0
+﻿Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
+
+function Invoke-TrackBothArchitectures {
+    param([string]$EntryPoint, [System.Collections.IDictionary]$Parameters)
+    $step = [IO.Path]::GetFileNameWithoutExtension($EntryPoint)
+    $shellName = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } else { 'pwsh' }
+    $shell = Join-Path $PSHOME $shellName
+    if (![IO.File]::Exists($shell) -and [IO.File]::Exists("$shell.exe")) { $shell += '.exe' }
+
+    $options = @{}
+    foreach ($item in $Parameters.GetEnumerator()) {
+        $options[$item.Key] = if ($item.Value -is [switch]) { $item.Value.IsPresent } else { $item.Value }
+    }
+    $failed = @()
+    foreach ($target in 'x64','arm64') {
+        Write-Host "[$step] $target" -ForegroundColor Cyan
+        $options.Architecture = $target
+        try {
+            & $shell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command {
+                param($entry, $parameters)
+                $ErrorActionPreference = 'Stop'
+                function Select-SdkPath([string]$Value) {
+                    if ($Value -and $Value.Contains('{arch}')) { return $Value.Replace('{arch}', $parameters.Architecture) }
+                    if ($parameters.Architecture -eq 'x64') { return $Value }
+                    return $null
+                }
+                $sdkPaths = @{
+                    ObsSourceDir = $null
+                    ObsCMakePrefixPath = 'OBS_CMAKE_PREFIX_PATH'
+                    Qt6Dir = 'Qt6_DIR'
+                    FrontendInclude = 'TRACK_FRONTEND_INCLUDE'
+                    FrontendLibrary = 'TRACK_FRONTEND_LIBRARY'
+                    W32PthreadsDir = 'W32_PTHREADS_DIR'
+                    SIMDeIncludeDir = 'SIMDe_INCLUDE_DIR'
+                }
+                foreach ($name in $sdkPaths.Keys) {
+                    $variable = $sdkPaths[$name]
+                    if ($variable) {
+                        $value = [Environment]::GetEnvironmentVariable($variable)
+                        if ($value) {
+                            [Environment]::SetEnvironmentVariable($variable, (Select-SdkPath $value), 'Process')
+                        }
+                    }
+                    if ($parameters.ContainsKey($name) -and $parameters[$name]) {
+                        $path = Select-SdkPath $parameters[$name]
+                        if ($null -eq $path) { $parameters.Remove($name) }
+                        else { $parameters[$name] = $path }
+                    }
+                }
+                & $entry @parameters
+            } -Args $EntryPoint,$options
+            if ($LASTEXITCODE -eq 0) { continue }
+        } catch { Write-Warning "[$step/$target] $($_.Exception.Message)" }
+        $failed += $target
+    }
+    if ($failed.Count) { throw "$step failed for $($failed -join ', '). See the corresponding output above." }
+    Write-Host "$step completed for x64 and ARM64." -ForegroundColor Green
+}
 
 function Invoke-Checked {
     param([string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory)
@@ -23,7 +79,6 @@ function Resolve-TrackCMake([string]$Path) {
     }
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw "File not found: $Path" }
     $exe = (Get-Item -LiteralPath $Path).FullName
-    # Prefer the actual generators reported by this build over its version banner.
     $raw = & $exe -E capabilities
     if ($LASTEXITCODE -ne 0) { throw "cmake -E capabilities returned $LASTEXITCODE" }
     $caps = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
@@ -119,6 +174,15 @@ function Find-TrackCMake {
     Write-Host 'No compatible CMake found. Using a project-local copy without changing the system PATH.'
     $portable = Install-TrackCMake $tools
     return (Resolve-TrackCMake $portable)
+}
+
+function Assert-TrackSdkArchitecture([string]$Prefix) {
+    $cache = Join-Path (Split-Path -Parent $Prefix) 'CMakeCache.txt'
+    if (!(Test-Path -LiteralPath $cache -PathType Leaf)) { return }
+    $entry = Select-String -LiteralPath $cache -Pattern '^CMAKE_GENERATOR_PLATFORM:[^=]+=(x64|ARM64|Win32)(?:,.*)?$' | Select-Object -First 1
+    if ($entry -and $entry.Matches[0].Groups[1].Value -ne $TrackArchitecture) {
+        throw "The OBS SDK in $Prefix targets $($entry.Matches[0].Groups[1].Value). Select an OBS SDK for $TrackArchitecture."
+    }
 }
 
 function Get-TrackBridgeHashes([string]$Root) {

@@ -14,17 +14,10 @@
         "CMAKE_PREFIX_PATH": "$env{OBS_CMAKE_PREFIX_PATH}",
         "TRACK_MEDIAPIPE_BRIDGE_DLL": "${sourceDir}/.deps/windows/track_mediapipe.dll",
         "TRACK_POSE_MODEL": "${sourceDir}/.deps/models/pose_landmarker_lite.task",
-        "TRACK_STAGE_DIR": "${sourceDir}/stage",
+        "TRACK_STAGE_DIR": "${sourceDir}/stage/windows-x64",
         "TRACK_BUILD_TESTS": "ON",
         "TRACK_OPENCV_RUNTIME_DLL": "${sourceDir}/.deps/windows/opencv_world3410.dll"
       }
-    },
-    {
-      "name": "windows-vs2022",
-      "displayName": "Windows x64 — Visual Studio 2022",
-      "inherits": "windows-base",
-      "generator": "Visual Studio 17 2022",
-      "architecture": "x64"
     },
     {
       "name": "windows-vs2026",
@@ -36,20 +29,20 @@
       "toolset": "v145,host=x64"
     },
     {
-      "name": "windows-vs2026-ninja",
-      "displayName": "Windows x64 — VS 2026 + Ninja Multi-Config",
-      "description": "Fallback preset usable from Visual Studio when its bundled CMake cannot recognize the VS 2026 generator.",
+      "name": "windows-vs2026-arm64",
+      "displayName": "Windows ARM64 — Visual Studio 2026",
       "inherits": "windows-base",
-      "generator": "Ninja Multi-Config"
+      "generator": "Visual Studio 18 2026",
+      "architecture": "ARM64",
+      "cacheVariables": {
+        "TRACK_MEDIAPIPE_BRIDGE_DLL": "",
+        "TRACK_OPENCV_RUNTIME_DLL": "",
+        "TRACK_MEDIAPIPE_C_DLL": "${sourceDir}/.deps/windows-arm64/libmediapipe.dll",
+        "TRACK_STAGE_DIR": "${sourceDir}/stage/windows-arm64"
+      }
     }
   ],
   "buildPresets": [
-    {
-      "name": "windows-vs2022-release",
-      "configurePreset": "windows-vs2022",
-      "configuration": "RelWithDebInfo",
-      "jobs": 0
-    },
     {
       "name": "windows-vs2026-release",
       "displayName": "Build Windows RelWithDebInfo (VS 2026)",
@@ -58,22 +51,14 @@
       "jobs": 0
     },
     {
-      "name": "windows-vs2026-ninja-release",
-      "displayName": "Build Windows RelWithDebInfo (Ninja)",
-      "configurePreset": "windows-vs2026-ninja",
+      "name": "windows-vs2026-arm64-release",
+      "displayName": "Build Windows ARM64 RelWithDebInfo (VS 2026)",
+      "configurePreset": "windows-vs2026-arm64",
       "configuration": "RelWithDebInfo",
       "jobs": 0
     }
   ],
   "testPresets": [
-    {
-      "name": "windows-vs2022-tests",
-      "configurePreset": "windows-vs2022",
-      "configuration": "RelWithDebInfo",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
     {
       "name": "windows-vs2026-tests",
       "displayName": "Run Windows tests (VS 2026)",
@@ -84,9 +69,9 @@
       }
     },
     {
-      "name": "windows-vs2026-ninja-tests",
-      "displayName": "Run Windows tests (Ninja)",
-      "configurePreset": "windows-vs2026-ninja",
+      "name": "windows-vs2026-arm64-tests",
+      "displayName": "Run Windows ARM64 tests (VS 2026)",
+      "configurePreset": "windows-vs2026-arm64",
       "configuration": "RelWithDebInfo",
       "output": {
         "outputOnFailure": true

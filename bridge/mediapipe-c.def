@@ -1,0 +1,9 @@
+LIBRARY libmediapipe.dll
+EXPORTS
+    MpErrorFree
+    MpImageCreateFromUint8Data
+    MpImageFree
+    MpPoseLandmarkerCreate
+    MpPoseLandmarkerDetectForVideo
+    MpPoseLandmarkerCloseResult
+    MpPoseLandmarkerClose

@@ -50,7 +50,7 @@ template<typename T> T symbol(void *library, const char *name)
     return reinterpret_cast<T>(dlsym(library, name));
 }
 #endif
-} // namespace
+}
 
 MediaPipeLoader::~MediaPipeLoader()
 {
@@ -82,8 +82,11 @@ bool MediaPipeLoader::load(const std::string &library_path,
     native_path = native_path.lexically_normal();
     native_path.make_preferred();
 
-    const std::filesystem::path dependency_path =
-        native_path.parent_path() / L"opencv_world3410.dll";
+#if defined(_M_ARM64) || defined(__aarch64__)
+    const auto dependency_path = native_path.parent_path() / L"libmediapipe.dll";
+#else
+    const auto dependency_path = native_path.parent_path() / L"opencv_world3410.dll";
+#endif
     if (std::filesystem::exists(dependency_path)) {
         SetLastError(ERROR_SUCCESS);
         dependency_library_ = static_cast<void *>(LoadLibraryExW(

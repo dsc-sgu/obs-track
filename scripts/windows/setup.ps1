@@ -1,38 +1,52 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$ObsTag = '30.0.0',
     [string]$ObsSourceDir,
     [string]$ObsCMakePrefixPath = $env:OBS_CMAKE_PREFIX_PATH,
     [string]$CMakePath,
     [string]$PythonPath,
-    [string]$BazelPath
+    [string]$BazelPath,
+    [ValidateSet('both','x64','arm64')][string]$Architecture = 'both'
 )
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess) { throw 'Use 64-bit PowerShell on Windows.' }
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-. (Join-Path $PSScriptRoot 'windows-bundle.ps1')
 . (Join-Path $PSScriptRoot 'windows-tools.ps1')
+if ($Architecture -eq 'both') {
+    Invoke-TrackBothArchitectures $PSCommandPath $PSBoundParameters
+    return
+}
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $PSScriptRoot 'windows-bundle.ps1') $Architecture
+. (Join-Path $PSScriptRoot 'arm64-deps.ps1')
+$arm = $TrackArchitecture -eq 'arm64'
+$ObsTag = if ($arm) { '31.1.1' } else { '30.0.0' }
 & (Join-Path $PSScriptRoot 'validate-source-windows.ps1')
 $git = (Get-Command git.exe -ErrorAction Stop).Source
 $vswhere = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (!(Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'Install Visual Studio 2026 with Desktop development with C++.' }
-$vs = & $vswhere -latest -products '*' -version '[18.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (!$vs) { throw 'Visual Studio 2026 with the x64 C++ tools was not found.' }
+$component = if ($arm) { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+$vs = & $vswhere -latest -products '*' -version '[18.0,19.0)' -requires $component -property installationPath
+if (!$vs) { throw "Visual Studio 2026 with C++ tools for $TrackArchitecture was not found ($component)." }
 $cmake = Find-TrackCMake -Requested $CMakePath -VisualStudioRoot $vs -AllowDownload
-Assert-TrackOpenCv
-if (!$PythonPath) {
-    $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
-    if ($launcher) { $PythonPath = & $launcher.Source -3.12 -c 'import sys; print(sys.executable)' }
-    if (!$PythonPath) { $PythonPath = (Get-Command python.exe -ErrorAction Stop).Source }
+if ($arm) {
+    Initialize-TrackArmRuntime $root
+} else {
+    Assert-TrackOpenCv
+    if (!$PythonPath) {
+        $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+        if ($launcher) { $PythonPath = & $launcher.Source -3.12 -c 'import sys; print(sys.executable)' }
+        if (!$PythonPath) { $PythonPath = (Get-Command python.exe -ErrorAction Stop).Source }
+    }
+    $PythonPath = (Resolve-Path -LiteralPath $PythonPath).Path
+    & $PythonPath -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and sys.maxsize > 2**32 else 1)'
+    if ($LASTEXITCODE -ne 0) { throw 'Install Python 3.12 x64 or pass -PythonPath.' }
+    if (!$BazelPath) { $BazelPath = Get-TrackBazel $root }
+    $BazelPath = (Resolve-Path -LiteralPath $BazelPath).Path
 }
-$PythonPath = (Resolve-Path -LiteralPath $PythonPath).Path
-& $PythonPath -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and sys.maxsize > 2**32 else 1)'
-if ($LASTEXITCODE -ne 0) { throw 'Install Python 3.12 x64 or pass -PythonPath.' }
-if (!$BazelPath) { $BazelPath = Get-TrackBazel $root }
-$BazelPath = (Resolve-Path -LiteralPath $BazelPath).Path
 
 if (!$ObsCMakePrefixPath) {
-    if (!$ObsSourceDir) { $ObsSourceDir = "C:\dev\obs-studio-$ObsTag" }
+    if (!$ObsSourceDir) {
+        $ObsSourceDir = if ($arm) { "C:\dev\obs-studio-$ObsTag-arm64" } else { "C:\dev\obs-studio-$ObsTag" }
+    }
     $ObsSourceDir = [IO.Path]::GetFullPath($ObsSourceDir)
     if (!(Test-Path -LiteralPath $ObsSourceDir)) {
         $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $ObsSourceDir))
@@ -41,7 +55,7 @@ if (!$ObsCMakePrefixPath) {
     }
     $preset = Join-Path $ObsSourceDir 'CMakePresets.json'
     if (!(Test-Path -LiteralPath $preset -PathType Leaf)) { throw "Expected an OBS source checkout: $ObsSourceDir" }
-    $sdk = Join-Path $ObsSourceDir 'build_x64'
+    $sdk = Join-Path $ObsSourceDir "build_$TrackArchitecture"
     $config = Join-Path $sdk 'libobs\libobsConfig.cmake'
     $libraries = @(Get-ChildItem -LiteralPath (Join-Path $sdk 'libobs') -Filter 'obs.lib' -File -Recurse -ErrorAction SilentlyContinue)
     if (!(Test-Path -LiteralPath $config -PathType Leaf) -or !$libraries.Count) {
@@ -51,14 +65,18 @@ if (!$ObsCMakePrefixPath) {
         $cache = Join-Path $sdk 'CMakeCache.txt'
         if ((Test-Path -LiteralPath $cache) -and
             !(Select-String -LiteralPath $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026$' -Quiet)) {
-            $sdk = Join-Path $ObsSourceDir 'build_x64_vs2026'
+            $sdk = Join-Path $ObsSourceDir "build_${TrackArchitecture}_vs2026"
         }
-        # The 30.0.0 preset selects VS 2022 unless the generator is overridden.
-        Invoke-Checked $cmake @('--preset','windows-x64','-G','Visual Studio 18 2026',
-            '-A','x64','-B',$sdk,'-DENABLE_BROWSER=OFF') $ObsSourceDir
+        $platform = if ($arm) { 'ARM64' } else { 'x64' }
+        $configure = @('--preset',"windows-$TrackArchitecture",'-G','Visual Studio 18 2026',
+            '-A',$platform,'-B',$sdk,'-DENABLE_BROWSER=OFF')
+        if ($arm) {
+            $hostQt = Get-TrackQtHost $ObsSourceDir
+            $configure += "-DQT_HOST_PATH:PATH=$($hostQt.Replace('\','/'))"
+        }
+        Invoke-Checked $cmake $configure $ObsSourceDir
         Invoke-Checked $cmake @('--build',$sdk,'--config','RelWithDebInfo','--target','libobs','obs-frontend-api','--parallel') $ObsSourceDir
     }
-    # Reuse an existing libobs build, but make sure the new dock API is available.
     Invoke-Checked $cmake @('--build',$sdk,'--config','RelWithDebInfo','--target','obs-frontend-api','--parallel') $ObsSourceDir
     $ObsCMakePrefixPath = Join-Path $sdk 'libobs'
 }
@@ -69,6 +87,7 @@ if (!(Test-Path -LiteralPath (Join-Path $prefix.FullName 'libobsConfig.cmake')))
     if (!$config) { throw "libobsConfig.cmake not found under $prefix" }
     $prefix = $config.Directory
 }
+Assert-TrackSdkArchitecture $prefix.FullName
 $found = @('RelWithDebInfo','Release','Debug','MinSizeRel' | Where-Object {
     Test-Path -LiteralPath (Join-Path $prefix.FullName "$_\obs.lib") -PathType Leaf
 })
@@ -82,7 +101,7 @@ $settings = [ordered]@{
     PythonPath = $PythonPath
     BazelPath = $BazelPath
 }
-$file = Join-Path $deps 'windows-settings.json'
+$file = Join-Path $root $TrackSettings
 $settings | ConvertTo-Json | Set-Content -LiteralPath $file -Encoding UTF8
 Write-Host "OBS SDK: $($prefix.FullName)"
-Write-Host 'Setup complete. Run scripts/windows/Build.cmd.' -ForegroundColor Green
+Write-Host "Setup complete for $TrackArchitecture." -ForegroundColor Green

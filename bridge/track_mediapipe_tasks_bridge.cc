@@ -13,12 +13,16 @@
 #include <utility>
 #include <vector>
 
+#ifdef TRACK_MEDIAPIPE_C_API
+#include "pose-landmarker-c-api.hpp"
+#else
 #include "mediapipe/framework/formats/image.h"
 #include "mediapipe/framework/formats/image_frame.h"
 #include "mediapipe/tasks/cc/core/base_options.h"
 #include "mediapipe/tasks/cc/vision/core/running_mode.h"
 #include "mediapipe/tasks/cc/vision/pose_landmarker/pose_landmarker.h"
 #include "mediapipe/tasks/cc/vision/pose_landmarker/pose_landmarker_result.h"
+#endif
 
 #ifdef __APPLE__
 #include "metal_device.h"
@@ -31,6 +35,7 @@ namespace {
 constexpr float kMinLandmarkVisibility = 0.5f;
 thread_local std::string g_last_create_error;
 
+#ifndef TRACK_MEDIAPIPE_C_API
 using mediapipe::Image;
 using mediapipe::ImageFormat;
 using mediapipe::ImageFrame;
@@ -39,6 +44,7 @@ using mediapipe::tasks::vision::core::RunningMode;
 using mediapipe::tasks::vision::pose_landmarker::PoseLandmarker;
 using mediapipe::tasks::vision::pose_landmarker::PoseLandmarkerOptions;
 using mediapipe::tasks::vision::pose_landmarker::PoseLandmarkerResult;
+#endif
 
 struct PendingFrame {
     std::vector<uint8_t> rgba;
@@ -155,11 +161,6 @@ bool make_person(const PendingFrame &frame, const Landmarks &pose,
     person.bbox_right = right;
     person.bbox_bottom = bottom;
 
-    /*
-     * Appearance is sampled primarily from the torso. This is not facial
-     * recognition and stores no image: it is only a compact colour histogram
-     * used to keep a temporary track stable when people cross.
-     */
     float sample_left = left;
     float sample_top = top + (bottom - top) * 0.20f;
     float sample_right = right;
@@ -217,6 +218,10 @@ public:
             return;
         }
 #endif
+#ifdef TRACK_MEDIAPIPE_C_API
+        if (!landmarker_.open(config.graph_path, error_))
+            return;
+#else
         auto options = std::make_unique<PoseLandmarkerOptions>();
         options->base_options.model_asset_path = config.graph_path;
         options->base_options.delegate =
@@ -258,6 +263,7 @@ public:
             }
         }
 #endif
+#endif
         ready_ = true;
         worker_ = std::thread(&Bridge::worker_loop, this);
     }
@@ -272,11 +278,13 @@ public:
         if (worker_.joinable())
             worker_.join();
 
+#ifndef TRACK_MEDIAPIPE_C_API
         if (landmarker_) {
             const auto status = landmarker_->Close();
             if (!status.ok())
                 set_error(status.ToString());
         }
+#endif
     }
 
     bool ready() const { return ready_; }
@@ -292,7 +300,7 @@ public:
                 uint64_t timestamp_us)
     {
         if (!ready_ || !rgba || width <= 0 || height <= 0 ||
-            stride_bytes < width * 4) {
+            stride_bytes < 0 || width > stride_bytes / 4) {
             set_error("invalid RGBA frame passed to MediaPipe Tasks bridge");
             return false;
         }
@@ -346,6 +354,22 @@ private:
                 has_pending_ = false;
             }
 
+            int64_t timestamp_ms =
+                static_cast<int64_t>(frame.timestamp_us / 1000ULL);
+            timestamp_ms = std::max(timestamp_ms, last_timestamp_ms_ + 1);
+            last_timestamp_ms_ = timestamp_ms;
+
+#ifdef TRACK_MEDIAPIPE_C_API
+            track_tasks_c::Result detected;
+            std::string message;
+            if (!landmarker_.detect(frame.rgba, frame.width, frame.height,
+                                    timestamp_ms, detected, message)) {
+                set_error(std::move(message));
+                publish_missing(frame.timestamp_us);
+                continue;
+            }
+            publish_result(detected, frame, frame.timestamp_us);
+#else
             auto image_frame = std::make_shared<ImageFrame>(
                 ImageFormat::SRGBA, frame.width, frame.height,
                 ImageFrame::kGlDefaultAlignmentBoundary);
@@ -358,11 +382,6 @@ private:
                     packed_stride);
             }
 
-            int64_t timestamp_ms =
-                static_cast<int64_t>(frame.timestamp_us / 1000ULL);
-            timestamp_ms = std::max(timestamp_ms, last_timestamp_ms_ + 1);
-            last_timestamp_ms_ = timestamp_ms;
-
             Image image(image_frame);
             auto detected =
                 landmarker_->DetectForVideo(std::move(image), timestamp_ms);
@@ -372,6 +391,7 @@ private:
                 continue;
             }
             publish_result(detected.value(), frame, frame.timestamp_us);
+#endif
         }
     }
 
@@ -383,7 +403,8 @@ private:
         result_ = next;
     }
 
-    void publish_result(const PoseLandmarkerResult &detected,
+    template<typename Result>
+    void publish_result(const Result &detected,
                         const PendingFrame &frame, uint64_t timestamp_us)
     {
         track_mp_result next{};
@@ -411,7 +432,11 @@ private:
         error_.clear();
     }
 
+#ifdef TRACK_MEDIAPIPE_C_API
+    track_tasks_c::Landmarker landmarker_;
+#else
     std::unique_ptr<PoseLandmarker> landmarker_;
+#endif
     std::thread worker_;
     mutable std::mutex result_mutex_;
     std::mutex queue_mutex_;
@@ -425,7 +450,7 @@ private:
     int64_t last_timestamp_ms_ = -1;
     mutable std::string error_;
 };
-} // namespace
+}
 
 extern "C" TRACK_MP_API uint32_t track_mp_api_version(void)
 {

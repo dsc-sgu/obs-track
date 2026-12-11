@@ -8,7 +8,8 @@ param(
     [switch]$ForceClone,
     [switch]$ForceModelDownload,
     [switch]$CleanBazel,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [ValidateSet('x64','arm64')][string]$Architecture = 'x64'
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,10 +21,6 @@ function Invoke-NativeCapture {
         [Parameter(Mandatory = $true)][string[]]$Arguments
     )
 
-    # Windows PowerShell 5.1 converts any native stderr output into a
-    # NativeCommandError when ErrorActionPreference is Stop. Bazelisk writes
-    # normal status messages such as "Extracting Bazel installation..." to
-    # stderr, so success must be determined by the process exit code instead.
     $PreviousErrorActionPreference = $ErrorActionPreference
     $HasNativePreference = Test-Path Variable:PSNativeCommandUseErrorActionPreference
     if ($HasNativePreference) {
@@ -142,9 +139,6 @@ function Add-UniquePythonCandidate {
 function Resolve-PythonRuntime {
     param([string]$RequestedPath)
 
-    # Use a temporary .py file instead of `python -c`. Windows PowerShell 5.1
-    # and different launcher builds do not quote multiline/native arguments in
-    # exactly the same way, which made a valid Python runtime look unusable.
     $ProbeScriptPath = Join-Path ([System.IO.Path]::GetTempPath()) (
         "trackobs-python-probe-" + [guid]::NewGuid().ToString("N") + ".py"
     )
@@ -187,7 +181,6 @@ print(json.dumps({
             if (-not $PyLauncher) { $PyLauncher = Get-Command py -ErrorAction SilentlyContinue }
 
             if ($PyLauncher) {
-                # Ask the launcher to run a file, not a quoted `-c` fragment.
                 foreach ($Version in @("3.12", "3.11", "3.10", "3.9")) {
                     foreach ($Selector in @("-V:$Version", "-$Version")) {
                         $PathResult = Invoke-NativeCapture -FilePath $PyLauncher.Source -Arguments @(
@@ -221,7 +214,6 @@ print(json.dumps({
                     }
                 }
 
-                # Parse launcher listings as another discovery route.
                 foreach ($ListArgument in @("-0p", "--list-paths")) {
                     $ListResult = Invoke-NativeCapture -FilePath $PyLauncher.Source -Arguments @($ListArgument)
                     if ($ListResult.ExitCode -eq 0) {
@@ -245,7 +237,6 @@ print(json.dumps({
                 Add-UniquePythonCandidate -Candidates $CandidatePaths -CandidatePath $PythonCommand.Source
             }
 
-            # Standard python.org per-user and all-users installation locations.
             $SearchRoots = @(
                 (Join-Path $env:LOCALAPPDATA "Programs\Python"),
                 (Join-Path $env:ProgramFiles "Python"),
@@ -519,11 +510,6 @@ function Initialize-Python3Shim {
         Remove-Item -Force $ShimPath
     }
 
-    # TensorFlow's python_repository rule invokes the literal command
-    # "python3 --version" on Windows. The python.org installer normally ships
-    # python.exe only, while WindowsApps may expose a non-working python3.exe
-    # Store alias. A project-local executable named python3.exe keeps the
-    # build isolated from global PATH and does not modify the Python install.
     $CreatedAsHardLink = $false
     try {
         New-Item -ItemType HardLink -Path $ShimPath -Target $PythonRuntime.Executable -ErrorAction Stop | Out-Null
@@ -561,7 +547,14 @@ if ($env:OS -ne "Windows_NT") {
 }
 
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-. (Join-Path $PSScriptRoot 'windows-bundle.ps1')
+. (Join-Path $PSScriptRoot 'windows-bundle.ps1') $Architecture
+if ($TrackArchitecture -eq 'arm64') {
+    if ($MediaPipeVersion -ne 'v0.10.35') { throw 'The Windows ARM64 runtime is pinned to MediaPipe v0.10.35.' }
+    . (Join-Path $PSScriptRoot 'arm64-deps.ps1')
+    Initialize-TrackArmRuntime $ProjectRoot
+    Write-Host 'ARM64 runtime and model ready. Run scripts/windows/Build.cmd -Architecture arm64 to compile the bridge.'
+    return
+}
 . (Join-Path $PSScriptRoot 'windows-tools.ps1')
 $DepsRoot = Join-Path $ProjectRoot ".deps"
 $MediaPipeRoot = Join-Path $DepsRoot "mediapipe"
@@ -710,10 +703,6 @@ if ($PythonRuntime) {
     Set-MediaPipePythonVersion -WorkspacePath $MediaPipeWorkspace -PythonVersion $PythonRuntime.Version
 }
 
-# MediaPipe v0.10.35 declares kGpuService with ABSL_CONST_INIT in the
-# header but defines it without the same specifier. MSVC 14.50 diagnoses
-# this as C2475. Keep declaration and definition consistent before Bazel
-# starts compiling the Windows CPU/stub GPU service target.
 Patch-MediaPipeGpuServiceConstInit -MediaPipeRoot $MediaPipeRoot
 Patch-MediaPipeApi3SubgraphFriend -MediaPipeRoot $MediaPipeRoot
 Patch-MediaPipeApi3VisitorTemplates -MediaPipeRoot $MediaPipeRoot
@@ -808,18 +797,10 @@ $BuildArguments = @(
     "--config=windows",
     "--enable_runfiles=no",
     "--verbose_failures",
-    # Some transitive C dependencies (notably pthreadpool) pass GCC's
-    # -std=c11, which MSVC ignores. Apply the native MSVC C11 switch to all
-    # target and exec-configuration C compilations. MSVC 14.50 still gates
-    # C11 <stdatomic.h> behind the experimental c11atomics switch.
     "--conlyopt=/std:c11",
     "--host_conlyopt=/std:c11",
     "--conlyopt=/experimental:c11atomics",
     "--host_conlyopt=/experimental:c11atomics",
-    # MediaPipe status_macros.h uses variadic macro expansion and __VA_OPT__.
-    # MSVC's traditional preprocessor can leave internal macro names such as
-    # MP_STATUS_MACROS_IMPL_REM unexpanded. Enable the conforming preprocessor
-    # and the native C++20 language mode for target and exec C++ compilations.
     "--cxxopt=/std:c++20",
     "--host_cxxopt=/std:c++20",
     "--cxxopt=/Zc:preprocessor",

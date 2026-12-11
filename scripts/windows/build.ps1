@@ -3,7 +3,7 @@ param(
     [string]$ObsCMakePrefixPath = $env:OBS_CMAKE_PREFIX_PATH,
     [ValidateSet("Auto", "RelWithDebInfo", "Release", "Debug", "MinSizeRel")]
     [string]$Configuration = "Auto",
-    [ValidateSet("Auto", "VisualStudio", "Ninja")]
+    [ValidateSet("Auto", "VisualStudio")]
     [string]$GeneratorMode = "Auto",
     [string]$CMakePath,
     [string]$Qt6Dir = $env:Qt6_DIR,
@@ -14,17 +14,24 @@ param(
     [string]$SIMDeIncludeDir = $env:SIMDe_INCLUDE_DIR,
     [switch]$SkipMediaPipe,
     [switch]$SkipTests,
-    [switch]$Clean
+    [switch]$Clean,
+    [ValidateSet('both','x64','arm64')][string]$Architecture = 'both'
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2.0
 
 if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess) { throw 'Use 64-bit PowerShell on Windows.' }
-$ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-. (Join-Path $PSScriptRoot 'windows-bundle.ps1')
 . (Join-Path $PSScriptRoot 'windows-tools.ps1')
-$settingsFile = Join-Path $ProjectRoot '.deps/windows-settings.json'
+if ($Architecture -eq 'both') {
+    Invoke-TrackBothArchitectures $PSCommandPath $PSBoundParameters
+    return
+}
+$ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $PSScriptRoot 'windows-bundle.ps1') $Architecture
+. (Join-Path $PSScriptRoot 'arm64-deps.ps1')
+$arm = $TrackArchitecture -eq 'arm64'
+$settingsFile = Join-Path $ProjectRoot $TrackSettings
 $bridgeOptions = @{}
 if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
     $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
@@ -33,9 +40,10 @@ if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
     $bridgeOptions.PythonPath = $settings.PythonPath
     $bridgeOptions.BazelPath = $settings.BazelPath
 }
-if ($GeneratorMode -eq 'Ninja') { throw 'Use -GeneratorMode VisualStudio for this Windows x64 build.' }
 $CMakeExe = Find-TrackCMake -Requested $CMakePath
-if (!$ObsCMakePrefixPath) { $ObsCMakePrefixPath = 'C:\dev\obs-studio-30.0.0\build_x64\libobs' }
+if (!$ObsCMakePrefixPath) {
+    $ObsCMakePrefixPath = if ($arm) { 'C:\dev\obs-studio-31.1.1-arm64\build_arm64\libobs' } else { 'C:\dev\obs-studio-30.0.0\build_x64\libobs' }
+}
 
 if (-not (Test-Path -LiteralPath $ObsCMakePrefixPath)) {
     throw "Run scripts/windows/Setup.cmd first. Missing OBS CMake package: $ObsCMakePrefixPath"
@@ -60,6 +68,7 @@ else {
     }
     $ResolvedObsPrefix = $FoundObsConfig.Directory.FullName
 }
+Assert-TrackSdkArchitecture $ResolvedObsPrefix
 Write-Host "OBS CMake package: $ResolvedObsPrefix"
 
 function Test-W32PthreadsPackageDirectory {
@@ -85,9 +94,6 @@ function Test-W32PthreadsPackageDirectory {
 
 $ObsBuildRoot = Split-Path -Parent $ResolvedObsPrefix
 
-# Match the TrackOBS build configuration to an obs.lib that actually exists.
-# Visual Studio is a multi-config generator, so each OBS configuration has its
-# own import library under libobs\<Configuration>\obs.lib.
 $ObsConfigurationOrder = @(
     "RelWithDebInfo",
     "Release",
@@ -284,12 +290,9 @@ $ObsSourceRoot = Split-Path -Parent $ObsBuildRoot
 $ResolvedSIMDeFinderDir = $null
 $ResolvedSIMDeIncludeDir = $null
 
-# OBS 30.0.0 carries its own SIMDe headers. Only SDKs whose exported
-# config requests a separate package need an external finder/include path.
 $obsPackage = Get-Content -LiteralPath (Join-Path $ResolvedObsPrefix 'libobsConfig.cmake') -Raw
 $needsSimde = $obsPackage -match '(?i)find_(?:dependency|package)\s*\(\s*SIMDe\b'
 if ($needsSimde -or $SIMDeIncludeDir) {
-    # libobs' exported CMake package expects OBS' FindSIMDe.cmake module.
     $SIMDeFinderCandidates = @(
         (Join-Path $ResolvedObsPrefix "finders"),
         (Join-Path $ObsSourceRoot "cmake\finders")
@@ -436,18 +439,22 @@ $buildRoot = Join-Path $ProjectRoot 'build'
 $null = [IO.Directory]::CreateDirectory($buildRoot)
 $buildLock = [IO.File]::Open((Join-Path $buildRoot 'windows-build.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
-    if (!$SkipMediaPipe) {
-        & (Join-Path $PSScriptRoot 'bootstrap-mediapipe.ps1') @bridgeOptions
-    } elseif (Test-Path -LiteralPath (Join-Path $ProjectRoot '.deps/windows/bridge.sha256')) {
-        Assert-TrackBridgeCache $ProjectRoot
+    if ($arm) {
+        Initialize-TrackArmRuntime $ProjectRoot
+        $ConfigurePreset = 'windows-vs2026-arm64'
+    } else {
+        if (!$SkipMediaPipe) {
+            & (Join-Path $PSScriptRoot 'bootstrap-mediapipe.ps1') @bridgeOptions
+        } elseif (Test-Path -LiteralPath (Join-Path $ProjectRoot '.deps/windows/bridge.sha256')) {
+            Assert-TrackBridgeCache $ProjectRoot
+        }
+        Assert-TrackDll (Join-Path $ProjectRoot '.deps/windows/track_mediapipe.dll')
+        Assert-TrackDll (Join-Path $ProjectRoot '.deps/windows/opencv_world3410.dll')
+        Assert-TrackModel (Join-Path $ProjectRoot '.deps/models/pose_landmarker_lite.task')
+        $ConfigurePreset = 'windows-vs2026'
     }
-    Assert-TrackDll (Join-Path $ProjectRoot '.deps/windows/track_mediapipe.dll')
-    Assert-TrackDll (Join-Path $ProjectRoot '.deps/windows/opencv_world3410.dll')
-    Assert-TrackModel (Join-Path $ProjectRoot '.deps/models/pose_landmarker_lite.task')
-
-    $ConfigurePreset = "windows-vs2026"
-    $BuildPreset = "windows-vs2026-release"
-    $TestPreset = "windows-vs2026-tests"
+    $BuildPreset = "$ConfigurePreset-release"
+    $TestPreset = "$ConfigurePreset-tests"
     $BuildDirectory = Join-Path $ProjectRoot "build\$ConfigurePreset"
 
     if ($Clean -and (Test-Path $BuildDirectory)) {
@@ -460,9 +467,6 @@ try {
 
         if (-not $Path) { return $Path }
 
-        # Values passed through -D are later written into generated CMake code,
-        # including try_compile projects.  Native Windows backslashes would be
-        # parsed there as escape sequences (for example, \d).  CMake paths use '/'.
         return ($Path -replace '\\', '/')
     }
 
@@ -478,8 +482,6 @@ try {
         $CMakeW32PthreadsDir
     ) -join ";"
 
-    # OBS 30.x exports the frontend API from UI/obs-frontend-api.
-    # Use the Qt SDK of the same OBS build, never bundle a second Qt runtime.
     if (!$FrontendInclude) {
         $FrontendInclude = Join-Path $ObsSourceRoot 'UI/obs-frontend-api'
         if (!(Test-Path (Join-Path $FrontendInclude 'obs-frontend-api.h'))) {
@@ -512,8 +514,6 @@ try {
 
     $ConfigureArguments = @(
         "--preset", $ConfigurePreset,
-        "-A", "x64",
-        "-T", "v145,host=x64",
         "-DTRACK_BUILD_PLUGIN=ON",
         "-DTRACK_ENABLE_DOCK=ON",
         "-DQt6_DIR:PATH=$(ConvertTo-CMakePath $Qt6Dir)",
@@ -529,8 +529,18 @@ try {
     if ($ResolvedSIMDeIncludeDir) {
         $ConfigureArguments += "-DSIMDe_INCLUDE_DIR=$CMakeSIMDeIncludeDir"
     }
-    Write-Host "TrackOBS target architecture: x64"
-    Write-Host "TrackOBS host tools:         x64"
+    if ($arm) {
+        $qtCore = Join-Path $Qt6Dir '../../../bin/Qt6Core.dll'
+        Assert-TrackDll $qtCore
+        $qtHost = $env:QT_HOST_PATH
+        $cache = Join-Path $ObsBuildRoot 'CMakeCache.txt'
+        if (!$qtHost -and (Test-Path -LiteralPath $cache)) {
+            $entry = Select-String -LiteralPath $cache -Pattern '^QT_HOST_PATH:[^=]+=(.+)$' | Select-Object -First 1
+            if ($entry) { $qtHost = $entry.Matches[0].Groups[1].Value }
+        }
+        if ($qtHost) { $ConfigureArguments += "-DQT_HOST_PATH:PATH=$(ConvertTo-CMakePath $qtHost)" }
+    }
+    Write-Host "TrackOBS target architecture: $TrackArchitecture"
     Write-Host "CMake module path:           $CMakeModulePath"
     Write-Host "CMake prefix path:           $CMakePrefixPath"
 
@@ -543,7 +553,11 @@ try {
         "--config", $Configuration
     ) -WorkingDirectory $ProjectRoot
 
-    $stage = Join-Path $ProjectRoot 'stage'
+    $stage = Join-Path $ProjectRoot $TrackStage
+    if ($arm -and !$SkipTests -and (Get-TrackWindowsArchitecture) -ne 'arm64') {
+        Write-Host 'Cross-build: run CTest and bridge-frame-check on Windows ARM64. Target executables cannot run on this host.'
+        $SkipTests = $true
+    }
     $work = New-TrackTempDirectory $stage
     $bridgeOverride = $env:TRACK_MEDIAPIPE_BRIDGE
     try {
@@ -552,7 +566,6 @@ try {
             $ctest = Join-Path (Split-Path -Parent $CMakeExe) 'ctest.exe'
             Invoke-Checked $ctest @('--preset',$TestPreset,'-C',$Configuration,'--output-on-failure','--no-tests=error') $ProjectRoot
         }
-        # Re-stage even if only the model, bridge, localization or shader changed.
         Invoke-Checked $CMakeExe @('--install',$BuildDirectory,'--config',$Configuration,'--prefix',$work) $ProjectRoot
         $bundle = Join-Path $work $TrackName
         Assert-TrackBundle $bundle

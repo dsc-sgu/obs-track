@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(obs-track-filter VERSION 0.8.3 LANGUAGES C CXX)
+project(obs-track-filter LANGUAGES C CXX)
 
 if(NOT WIN32 AND NOT UNIX AND NOT APPLE)
   message(FATAL_ERROR "Unsupported operating system")
@@ -21,7 +21,6 @@ if(APPLE)
   if(NOT EXISTS "${TRACK_OBS_INCLUDE}/obs-module.h")
     message(FATAL_ERROR "Missing OBS headers. Run ./scripts/macos/Setup.command.")
   endif()
-  # Compile against the OBS 30.0 API and link to the installed OBS framework.
   add_library(OBS::libobs SHARED IMPORTED)
   set_target_properties(OBS::libobs PROPERTIES
     IMPORTED_LOCATION "${TRACK_OBS_LIBRARY}"
@@ -78,6 +77,19 @@ set(TRACK_MEDIAPIPE_BRIDGE_LIBRARY "" CACHE FILEPATH
     "Linux/macOS libtrack_mediapipe.so or libtrack_mediapipe.dylib")
 
 if(WIN32)
+  if(CMAKE_VS_PLATFORM_NAME STREQUAL "ARM64" OR CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64" OR
+      (NOT CMAKE_VS_PLATFORM_NAME AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$"))
+    include(cmake/WindowsArmBridge.cmake)
+    set(windows_bridge "$<TARGET_FILE:track_mediapipe>")
+    set(windows_runtime "${TRACK_MEDIAPIPE_C_DLL}")
+    set(windows_runtime_name libmediapipe.dll)
+  else()
+    if(EXISTS "${TRACK_MEDIAPIPE_BRIDGE_DLL}")
+      set(windows_bridge "${TRACK_MEDIAPIPE_BRIDGE_DLL}")
+    endif()
+    set(windows_runtime "${TRACK_OPENCV_RUNTIME_DLL}")
+    set(windows_runtime_name opencv_world3410.dll)
+  endif()
   set(TRACK_BUNDLE_ROOT "${TRACK_STAGE_DIR}/obs-track-filter")
   set(TRACK_BUNDLE_BIN "${TRACK_BUNDLE_ROOT}/bin/64bit")
   set(TRACK_BUNDLE_DATA "${TRACK_BUNDLE_ROOT}/data")
@@ -95,10 +107,10 @@ if(WIN32)
     VERBATIM
   )
 
-  if(TRACK_MEDIAPIPE_BRIDGE_DLL AND EXISTS "${TRACK_MEDIAPIPE_BRIDGE_DLL}")
+  if(windows_bridge)
     add_custom_command(TARGET obs-track-filter POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
-              "${TRACK_MEDIAPIPE_BRIDGE_DLL}"
+              "${windows_bridge}"
               "${TRACK_BUNDLE_BIN}/track_mediapipe.dll"
       VERBATIM
     )
@@ -108,11 +120,11 @@ if(WIN32)
       "but the staged bundle will not contain track_mediapipe.dll.")
   endif()
 
-  if(TRACK_OPENCV_RUNTIME_DLL AND EXISTS "${TRACK_OPENCV_RUNTIME_DLL}")
+  if(EXISTS "${windows_runtime}")
     add_custom_command(TARGET obs-track-filter POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
-              "${TRACK_OPENCV_RUNTIME_DLL}"
-              "${TRACK_BUNDLE_BIN}/opencv_world3410.dll"
+              "${windows_runtime}"
+              "${TRACK_BUNDLE_BIN}/${windows_runtime_name}"
       VERBATIM
     )
   else()
@@ -141,15 +153,15 @@ if(WIN32)
     RUNTIME DESTINATION "obs-track-filter/bin/64bit")
   install(DIRECTORY data/effects data/locale
     DESTINATION "obs-track-filter/data")
-  if(TRACK_MEDIAPIPE_BRIDGE_DLL AND EXISTS "${TRACK_MEDIAPIPE_BRIDGE_DLL}")
-    install(FILES "${TRACK_MEDIAPIPE_BRIDGE_DLL}"
+  if(windows_bridge)
+    install(FILES "${windows_bridge}"
       DESTINATION "obs-track-filter/bin/64bit"
       RENAME "track_mediapipe.dll")
   endif()
-  if(TRACK_OPENCV_RUNTIME_DLL AND EXISTS "${TRACK_OPENCV_RUNTIME_DLL}")
-    install(FILES "${TRACK_OPENCV_RUNTIME_DLL}"
+  if(EXISTS "${windows_runtime}")
+    install(FILES "${windows_runtime}"
       DESTINATION "obs-track-filter/bin/64bit"
-      RENAME "opencv_world3410.dll")
+      RENAME "${windows_runtime_name}")
   endif()
   if(TRACK_POSE_MODEL AND EXISTS "${TRACK_POSE_MODEL}")
     install(FILES "${TRACK_POSE_MODEL}"
@@ -193,7 +205,8 @@ else()
   else()
     message(WARNING "Set TRACK_POSE_MODEL to the Pose Landmarker Lite .task bundle for tracking")
   endif()
-  if(TRACK_MEDIAPIPE_BRIDGE_LIBRARY AND EXISTS "${TRACK_MEDIAPIPE_BRIDGE_LIBRARY}")
+  option(TRACK_LINUX_BRIDGE_BUILD_OUTPUT "The Linux build script supplies the MediaPipe bridge before compilation" OFF)
+  if(TRACK_MEDIAPIPE_BRIDGE_LIBRARY AND (EXISTS "${TRACK_MEDIAPIPE_BRIDGE_LIBRARY}" OR TRACK_LINUX_BRIDGE_BUILD_OUTPUT))
     file(REAL_PATH "${TRACK_MEDIAPIPE_BRIDGE_LIBRARY}" linux_bridge)
     install(FILES "${linux_bridge}"
       DESTINATION ${CMAKE_INSTALL_LIBDIR}/obs-plugins/obs-track-filter-runtime
@@ -210,7 +223,7 @@ else()
   endif()
 endif()
 
-endif() # TRACK_BUILD_PLUGIN
+endif()
 
 option(TRACK_BUILD_TESTS "Build tracker and loader tests" ON)
 if(TRACK_BUILD_TESTS)
@@ -290,8 +303,6 @@ if(TRACK_BUILD_TESTS)
   add_test(NAME frame-capture-policy-test COMMAND frame-capture-policy-test)
 endif()
 
-# assert() is the existing test framework. It must remain enabled in Release
-# builds or all test assertions would silently disappear.
 if(TRACK_BUILD_TESTS)
   foreach(test_target track-state-test person-tracker-test mediapipe-loader-test frame-capture-policy-test)
     if(MSVC)

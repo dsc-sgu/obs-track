@@ -15,7 +15,6 @@ $RequiredFiles = @(
     "src\dock-preview.hpp",
     "cmake\TrackingDock.cmake",
     "tests\dock-preview-test.cpp",
-    "DOCK.md",
     "src\mediapipe-loader.cpp",
     "src\person-tracker.cpp",
     "src\person-tracker.hpp",
@@ -23,6 +22,12 @@ $RequiredFiles = @(
     "include\track_mediapipe_bridge.h",
     "bridge\track_mediapipe_tasks_bridge.cc",
     "bridge\BUILD.windows.bazel",
+    "bridge\pose-landmarker-c-api.hpp",
+    "bridge\mediapipe-c.def",
+    "bridge\mediapipe-c-0.10.35\LICENSE",
+    "bridge\mediapipe-c-0.10.35\mediapipe\tasks\c\vision\pose_landmarker\pose_landmarker.h",
+    "cmake\WindowsArmBridge.cmake",
+    "scripts\windows\arm64-deps.ps1",
     "data\effects\track_crop.effect",
     "data\locale\ru-RU.ini",
     "scripts\windows\bootstrap-mediapipe.ps1",
@@ -56,7 +61,7 @@ foreach ($file in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File
 $PresetJson = Get-Content (Join-Path $ProjectRoot "CMakePresets.json") -Raw |
     ConvertFrom-Json
 $PresetNames = @($PresetJson.configurePresets | ForEach-Object { $_.name })
-foreach ($ExpectedPreset in @("windows-vs2026", "windows-vs2026-ninja")) {
+foreach ($ExpectedPreset in @("windows-vs2026", "windows-vs2026-arm64")) {
     if ($PresetNames -notcontains $ExpectedPreset) {
         throw "Missing CMake configure preset: $ExpectedPreset"
     }

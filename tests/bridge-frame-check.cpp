@@ -7,6 +7,12 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 using Clock = std::chrono::steady_clock;
 
 bool wait_for_frame(MediaPipeLoader &loader, uint64_t stamp, Clock::time_point deadline,
@@ -50,6 +56,12 @@ int main(int argc, char **argv)
     constexpr int width = 640, height = 360, stride = width * 4;
     std::vector<uint8_t> rgba(stride * height, 0);
     if (check_two) {
+#ifdef _WIN32
+        if (_setmode(_fileno(stdin), _O_BINARY) == -1) {
+            std::cerr << "Could not switch standard input to binary mode\n";
+            return 2;
+        }
+#endif
         if (!std::cin.read(reinterpret_cast<char *>(rgba.data()), rgba.size())) {
             std::cerr << "Expected a 640x360 RGBA frame on standard input\n";
             return 2;

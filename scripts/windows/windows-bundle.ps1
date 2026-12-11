@@ -1,20 +1,104 @@
-﻿# Shared by the developer scripts and the two end-user entry points.
+﻿param([ValidateSet('x64','arm64')][string]$TrackArchitecture = 'x64')
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $TrackName = 'obs-track-filter'
-$TrackZipName = 'obs-track-filter-windows-x64.zip'
+$TrackArchitecture = $TrackArchitecture.ToLowerInvariant()
+$TrackZipName = "$TrackName-windows-$TrackArchitecture.zip"
+function Get-TrackStage([ValidateSet('x64','arm64')][string]$Architecture) {
+    return "stage/windows-$($Architecture.ToLowerInvariant())"
+}
+$TrackStage = Get-TrackStage $TrackArchitecture
+$TrackSettings = if ($TrackArchitecture -eq 'arm64') { '.deps/windows-arm64-settings.json' } else { '.deps/windows-settings.json' }
 $TrackFiles = @(
     'bin/64bit/obs-track-filter.dll'
     'bin/64bit/track_mediapipe.dll'
-    'bin/64bit/opencv_world3410.dll'
     'data/effects/track_crop.effect'
     'data/locale/en-US.ini'
     'data/locale/ru-RU.ini'
     'data/mediapipe/pose_landmarker_lite.task'
 )
+
+if ($TrackArchitecture -eq 'arm64') {
+    $TrackFiles += 'bin/64bit/libmediapipe.dll','data/licenses/MediaPipe.txt'
+} else {
+    $TrackFiles += 'bin/64bit/opencv_world3410.dll'
+}
+
+function Read-TrackMachine([IO.Stream]$Stream, [switch]$Dll) {
+    $reader = [IO.BinaryReader]::new($Stream)
+    try {
+        $dos = $reader.ReadBytes(64)
+        if ($dos.Length -ne 64 -or [BitConverter]::ToUInt16($dos,0) -ne 0x5a4d) { throw 'Invalid DOS header' }
+        $offset = [BitConverter]::ToInt32($dos,60)
+        if ($offset -lt 64) { throw 'Invalid PE offset' }
+        $skip = $offset - 64
+        while ($skip -gt 0) {
+            $part = $reader.ReadBytes([Math]::Min(8192,$skip))
+            if (!$part.Length) { throw 'Truncated PE header' }
+            $skip -= $part.Length
+        }
+        if ($reader.ReadUInt32() -ne 0x4550) { throw 'Invalid PE signature' }
+        $machine = $reader.ReadUInt16()
+        $null = $reader.ReadBytes(16)
+        $flags = $reader.ReadUInt16()
+        if (($Dll -and !($flags -band 0x2000)) -or $reader.ReadUInt16() -ne 0x20b) {
+            throw 'Expected a 64-bit PE image'
+        }
+        switch ($machine) {
+            0x8664 { return 'x64' }
+            0xaa64 { return 'arm64' }
+            default { throw ('Unsupported PE machine 0x{0:X4}' -f $machine) }
+        }
+    } finally { $reader.Dispose() }
+}
+
+function Get-TrackPayloadArchitecture([string]$Archive) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        $entry = $zip.GetEntry("$TrackName/bin/64bit/obs-track-filter.dll")
+        if (!$entry -or $entry.Length -gt 512MB) { throw "Invalid plugin module in $Archive" }
+        Read-TrackMachine $entry.Open() -Dll
+    } finally { $zip.Dispose() }
+}
+
+function Get-TrackWindowsArchitecture {
+    $native = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE -ErrorAction SilentlyContinue
+    if (!$native) { $native = $env:PROCESSOR_ARCHITEW6432 }
+    if (!$native) { $native = $env:PROCESSOR_ARCHITECTURE }
+    if ($native -eq 'ARM64') { return 'arm64' }
+    if ($native -eq 'AMD64') { return 'x64' }
+    throw "Unsupported Windows architecture: $native"
+}
+
+function Get-TrackObsExecutables([string]$ObsExecutable) {
+    if ($ObsExecutable) {
+        Get-Item -LiteralPath $ObsExecutable -ErrorAction Stop
+        return
+    }
+    $dirs = @()
+    $reg = Get-Item -LiteralPath 'HKLM:\SOFTWARE\OBS Studio' -ErrorAction SilentlyContinue
+    if ($reg -and $reg.GetValue('')) { $dirs += $reg.GetValue('') }
+    if ($env:ProgramW6432) { $dirs += Join-Path $env:ProgramW6432 'obs-studio' }
+    if ($env:ProgramFiles) { $dirs += Join-Path $env:ProgramFiles 'obs-studio' }
+    foreach ($dir in ($dirs | Select-Object -Unique)) {
+        Get-Item -LiteralPath (Join-Path $dir 'bin/64bit/obs64.exe') -ErrorAction SilentlyContinue
+    }
+}
+
+function Assert-TrackObsTarget([string]$ObsExecutable) {
+    if ($TrackArchitecture -eq 'arm64' -and (Get-TrackWindowsArchitecture) -ne 'arm64') {
+        throw 'This payload requires Windows on Arm and ARM64 OBS.'
+    }
+    foreach ($exe in (Get-TrackObsExecutables $ObsExecutable)) {
+        $actual = Read-TrackMachine ([IO.File]::OpenRead($exe.FullName))
+        if ($actual -ne $TrackArchitecture) {
+            throw "OBS at $($exe.FullName) is $actual. Select the $actual plugin, or pass -ObsExecutable for another OBS installation."
+        }
+    }
+}
 
 function New-TrackTempDirectory([string]$Parent) {
     $path = Join-Path $Parent ('.track-' + [guid]::NewGuid().ToString('N'))
@@ -22,19 +106,8 @@ function New-TrackTempDirectory([string]$Parent) {
 }
 
 function Assert-TrackDll([string]$Path) {
-    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
-    try {
-        if ($reader.ReadUInt16() -ne 0x5a4d) { throw "Invalid DLL: $Path" }
-        $reader.BaseStream.Position = 60
-        $reader.BaseStream.Position = $reader.ReadUInt32()
-        if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) {
-            throw "Expected an x64 PE file: $Path"
-        }
-        $reader.BaseStream.Position += 16
-        if (($reader.ReadUInt16() -band 0x2000) -eq 0 -or $reader.ReadUInt16() -ne 0x20b) {
-            throw "Expected a 64-bit DLL: $Path"
-        }
-    } finally { $reader.Dispose() }
+    $actual = Read-TrackMachine ([IO.File]::OpenRead($Path)) -Dll
+    if ($actual -ne $TrackArchitecture) { throw "Expected a $TrackArchitecture DLL, found $actual in $Path" }
     if ([IO.Path]::GetFileName($Path) -eq 'opencv_world3410.dll') {
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path)
         if ($info.FileVersion -and ($info.FileMajorPart -ne 3 -or
@@ -96,7 +169,6 @@ function Expand-TrackZip([string]$Archive, [string]$Work) {
             $files[$name] = $entry
         }
         if ($files.Count -ne $TrackFiles.Count) { throw "Unexpected file list in $Archive" }
-        # Only known, fixed relative paths are ever passed to the filesystem.
         foreach ($rel in $TrackFiles) {
             $entry = $files["$TrackName/$rel"]
             if (!$entry -or $entry.Length -le 0 -or $entry.Length -gt 512MB) {
@@ -185,11 +257,12 @@ function Remove-TrackFolder([string]$Parent) {
 }
 
 function Invoke-TrackDeployment {
-    param([string]$Script, [string]$Archive, [switch]$Uninstall, [switch]$NoElevation)
-    if ($env:OS -ne 'Windows_NT') { throw 'Use this installer on Windows x64.' }
+    param([string]$Script, [string]$Archive, [string]$ObsExecutable, [switch]$Uninstall, [switch]$NoElevation)
+    if ($env:OS -ne 'Windows_NT') { throw 'Use this installer on Windows.' }
     if (Get-Process -Name obs64,obs32 -ErrorAction SilentlyContinue) {
         throw 'Close OBS Studio and retry.'
     }
+    if (!$Uninstall) { Assert-TrackObsTarget $ObsExecutable }
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $admin = [Security.Principal.WindowsPrincipal]::new($id).IsInRole(
         [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -197,6 +270,7 @@ function Invoke-TrackDeployment {
         $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $params = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $Script + '" -NoElevation'
         if (!$Uninstall) { $params += ' -Archive "' + $Archive + '"' }
+        if ($ObsExecutable) { $params += ' -ObsExecutable "' + $ObsExecutable + '"' }
         $process = Start-Process -FilePath $exe -ArgumentList $params -Verb RunAs -Wait -PassThru
         if ($process.ExitCode -ne 0) { throw "Installer failed (exit code $($process.ExitCode))." }
         return

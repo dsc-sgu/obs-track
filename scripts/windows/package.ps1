@@ -1,23 +1,31 @@
 ﻿[CmdletBinding()]
-param([ValidateRange(1,2147483647)][int]$Revision = 1)
-. (Join-Path $PSScriptRoot 'windows-bundle.ps1')
+param([ValidateRange(1,2147483647)][int]$Revision = 1,
+      [ValidateSet('both','x64','arm64')][string]$Architecture = 'both')
+. (Join-Path $PSScriptRoot 'windows-tools.ps1')
+if ($Architecture -eq 'both') {
+    Invoke-TrackBothArchitectures $PSCommandPath $PSBoundParameters
+    return
+}
+. (Join-Path $PSScriptRoot 'windows-bundle.ps1') $Architecture
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$stage = Join-Path $root 'stage'
+$stage = Join-Path $root $TrackStage
 $payload = Join-Path $stage $TrackZipName
 if (!(Test-Path -LiteralPath $payload -PathType Leaf)) { throw "Run scripts/windows/Build.cmd first. Missing $payload" }
 $project = Get-Content -LiteralPath (Join-Path $root 'CMakeLists.txt') -Raw
-if ($project -notmatch 'project\(\s*obs-track-filter\s+VERSION\s+([\d.]+)\s') {
+if ($project -notmatch 'project\(\s*obs-track-filter\s+([\d.]+)\s') {
     throw 'Cannot determine plugin version from CMakeLists.txt.'
 }
-$name = "obs-track-filter_$($Matches[1])-${Revision}_win64"
+$suffix = if ($TrackArchitecture -eq 'arm64') { 'win-arm64' } else { 'win64' }
+$name = "obs-track-filter-${Revision}_$suffix"
 $dist = Join-Path $root 'dist'
 $work = New-TrackTempDirectory $dist
 try {
     $release = Join-Path $work $name
-    $null = [IO.Directory]::CreateDirectory((Join-Path $release 'scripts/windows'))
-    foreach ($rel in 'scripts/windows/Install.cmd','scripts/windows/Uninstall.cmd','scripts/windows/install.ps1',
-            'scripts/windows/uninstall.ps1','scripts/windows/windows-bundle.ps1') {
-        [IO.File]::Copy((Join-Path $root $rel),(Join-Path $release $rel))
+    $releaseScripts = Join-Path $release 'scripts'
+    $null = [IO.Directory]::CreateDirectory($releaseScripts)
+    foreach ($file in 'Install.cmd','Uninstall.cmd','install.ps1',
+            'uninstall.ps1','windows-bundle.ps1') {
+        [IO.File]::Copy((Join-Path $PSScriptRoot $file),(Join-Path $releaseScripts $file))
     }
     $inner = Join-Path $release $TrackZipName
     [IO.File]::Copy($payload,$inner)
