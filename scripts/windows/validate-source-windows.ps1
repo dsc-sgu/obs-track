@@ -8,7 +8,6 @@ $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $RequiredFiles = @(
     "CMakeLists.txt",
     "CMakePresets.json",
-    ".vsconfig",
     "src\track-filter.cpp",
     "src\tracking-dock.cpp",
     "src\tracking-dock.hpp",

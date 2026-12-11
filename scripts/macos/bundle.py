@@ -261,14 +261,13 @@ def release(revision, identity=None, profile=None):
             "scripts/macos/Install.command",
             "scripts/macos/Uninstall.command",
             "scripts/macos/plugin.sh",
-            "INSTALL-MACOS.md",
         ):
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(c.ROOT / rel, folder / rel)
         result = tmp / (name + ".zip")
         zip_tree(folder, result)
         with zipfile.ZipFile(result) as z:
-            c.check(len(z.namelist()) == 6, "Unexpected release contents.")
+            c.check(len(z.namelist()) == 5, "Unexpected release contents.")
             for entry in ("scripts/macos/Install.command", "scripts/macos/Uninstall.command"):
                 c.check(
                     (z.getinfo(name + "/" + entry).external_attr >> 16) & 0o111,

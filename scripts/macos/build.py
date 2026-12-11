@@ -11,7 +11,6 @@ from pathlib import Path
 
 import bundle
 import common as c
-from check_gpu import frame_check
 
 INPUTS = (
     "bridge/BUILD.macos.bazel",
@@ -216,9 +215,13 @@ def build():
             shutil.copyfile(src, licenses / name)
         bundle.relocate(plugin, obs)
         bundle.sign(plugin)
-        frame_check(plugin, gpu=False)
+        checker = out / "bridge-frame-check"
+        library = plugin / "Contents/Frameworks" / c.BRIDGE
+        staged_model = resources / "mediapipe" / c.MODEL
+        c.verify_model(staged_model)
+        c.run(checker, library, staged_model, env=env, timeout=180)
         if args.check_gpu:
-            frame_check(plugin, gpu=True)
+            c.run(checker, library, staged_model, "--gpu", env=env, timeout=180)
         bundle.payload(plugin, stage)
         bundle.publish_stage(stage)
     print("Ready to install:", c.STAGE / c.PAYLOAD)

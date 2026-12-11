@@ -42,9 +42,9 @@ TRACK_JOBS=2 ./scripts/macos/Setup.command \
 
 ## Installation and Uninstallation
 
-For prebuilt releases, see [Installing OBS Tracking Person on macOS](INSTALL-MACOS.md).
+For a prebuilt release, choose the ZIP matching your OBS architecture (`arm64` or `x86_64`). Quit OBS with **⌘Q**, extract the entire release, and run `scripts/macos/Install.command` from the extracted directory.
 
-Close OBS Studio and run the following command from the project directory:
+If you built from source, close OBS Studio and run the following command from the project directory:
 
 ```bash
 ./scripts/macos/Install.command
@@ -84,7 +84,7 @@ After building, run:
 ./scripts/macos/Package.command --revision 1
 ```
 
-The distribution archive will be available in `dist/`. It contains the installer, an uninstall command, instructions, and the plugin package. For the next release, specify a new version number.
+The distribution archive will be available in `dist/`. It contains the plugin package and the install and uninstall commands. For the next release, specify a new version number.
 
 By default, local ad hoc code signing is used without Apple notarization. To sign with a Developer ID certificate and submit for notarization:
 
