@@ -11,10 +11,6 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $stage = Join-Path $root $TrackStage
 $payload = Join-Path $stage $TrackZipName
 if (!(Test-Path -LiteralPath $payload -PathType Leaf)) { throw "Run scripts/windows/Build.cmd first. Missing $payload" }
-$project = Get-Content -LiteralPath (Join-Path $root 'CMakeLists.txt') -Raw
-if ($project -notmatch 'project\(\s*obs-track-filter\s+([\d.]+)\s') {
-    throw 'Cannot determine plugin version from CMakeLists.txt.'
-}
 $suffix = if ($TrackArchitecture -eq 'arm64') { 'win-arm64' } else { 'win64' }
 $name = "obs-track-filter-${Revision}_$suffix"
 $dist = Join-Path $root 'dist'
