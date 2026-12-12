@@ -57,7 +57,7 @@ private:
 
     void apply_detection(Track &track, const track_mp_person &person,
                          uint64_t timestamp_us);
-    uint64_t add_track(const track_mp_person &person, uint64_t timestamp_us);
+    void add_track(const track_mp_person &person, uint64_t timestamp_us);
 
     std::vector<Track> tracks_;
     uint64_t next_id_ = 1;

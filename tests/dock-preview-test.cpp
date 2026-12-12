@@ -80,45 +80,45 @@ int main() {
     CHECK(blended.rgba[0] == 0 && blended.rgba[(thumb_width-1)*4] == 255);
     CHECK(blended.rgba[(thumb_width/2)*4] > 100 && blended.rgba[(thumb_width/2)*4] < 155);
     State state; state.watch(true);
-    state.remember(pixels.data(),64,16,8,1,1000000);
-    state.remember(other.data(),64,16,8,2,1000001);
+    state.remember(pixels.data(),64,16,8,1);
+    state.remember(other.data(),64,16,8,2);
     state.publish({a,b},1,1000002,1);
     auto snap=state.read(); CHECK(snap.images && snap.images->size()==2);
     CHECK((*snap.images)[0].rgba.size()==thumb_width*thumb_height*4);
     // A matched timestamp must use the white frame, not the later dark one.
     CHECK((*snap.images)[0].rgba[((thumb_height/2)*thumb_width+thumb_width/2)*4]==255);
     auto revision=snap.image_revision;
-    state.remember(other.data(),64,16,8,3,1100000);
+    state.remember(other.data(),64,16,8,3);
     state.publish({a,b},2,1100001,3);
     CHECK(state.read().image_revision==revision && state.read().selected==2);
     // Stable membership must keep the original images even many seconds later.
-    state.remember(other.data(),64,16,8,31,9000000);
+    state.remember(other.data(),64,16,8,31);
     state.publish({a,b},2,9000001,31);
     CHECK(state.read().image_revision==revision);
     CHECK((*state.read().images)[0].rgba[((thumb_height/2)*thumb_width+thumb_width/2)*4]==255);
     // Replacement with unchanged count still must refresh identities and pictures.
     TrackedPersonView c=b; c.id=3;
-    state.remember(other.data(),64,16,8,32,9000002);
+    state.remember(other.data(),64,16,8,32);
     state.publish({a,c},3,9000003,32);
     snap=state.read(); CHECK(snap.images && snap.images->size()==2);
     CHECK((*snap.images)[1].id==3 && snap.selected==3);
     CHECK((*snap.images)[0].rgba[((thumb_height/2)*thumb_width+thumb_width/2)*4]==17);
     // Restore b and test loss of one person without a matching frame.
-    state.remember(pixels.data(),64,16,8,33,9000004);
+    state.remember(pixels.data(),64,16,8,33);
     state.publish({a,b},2,9000005,33);
     state.publish({b},2,9000006,34);
     snap=state.read(); CHECK(snap.people.size()==1 && snap.selected==2 && snap.images->size()==1);
     CHECK((*snap.images)[0].id==2);
-    state.remember(other.data(),64,16,8,35,9000007);
+    state.remember(other.data(),64,16,8,35);
     state.publish({b},2,9000008,35);
     CHECK((*state.read().images)[0].rgba[((thumb_height/2)*thumb_width+thumb_width/2)*4]==17);
     // Independent source sections, and no work while collapsed.
     State second;
-    second.remember(pixels.data(),64,16,8,1,1);
+    second.remember(pixels.data(),64,16,8,1);
     second.publish({a},1,2,1);
     CHECK(!second.read().updated && !second.read().images);
     second.watch(true);
-    second.remember(pixels.data(),64,16,8,2,2);
+    second.remember(pixels.data(),64,16,8,2);
     second.publish({a},1,3,2);
     CHECK(second.read().selected==1 && state.read().selected==2);
     auto second_revision=second.read().image_revision;
@@ -126,7 +126,7 @@ int main() {
     CHECK(second.read().people.empty() && !second.read().images);
     CHECK(second.read().image_revision!=second_revision && state.read().images);
     state.requested.store(2);
-    state.watch(false); state.remember(pixels.data(),64,16,8,6,1500000); CHECK(!state.read().images);
+    state.watch(false); state.remember(pixels.data(),64,16,8,6); CHECK(!state.read().images);
     CHECK(state.requested.exchange(0)==2);
     state.watch(true); state.publish({},0,1600000,6); CHECK(state.read().people.empty());
     CHECK(make_thumbnail(nullptr,64,16,8,a).rgba.empty());
@@ -134,7 +134,7 @@ int main() {
     auto frame=make_preview(pixels.data(),64,16,8,8); CHECK(frame.width==16 && frame.height==8);
     state.reset(); CHECK(!state.read().updated);
     // Evicted frames are never replaced with an unrelated frame.
-    for(uint64_t i=10;i<30;++i) state.remember(pixels.data(),64,16,8,i,2000000+i);
+    for(uint64_t i=10;i<30;++i) state.remember(pixels.data(),64,16,8,i);
     state.publish({b},2,2000100,10); CHECK(!state.read().images);
     state.publish({b},2,2000200,29); CHECK(state.read().images && state.read().images->size()==1);
     return 0;
