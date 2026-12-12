@@ -13,7 +13,6 @@ objc_library(
     sdk_frameworks = ["CoreGraphics", "Metal"],
 )
 
-# Native macOS bridge. MediaPipe registers both Metal and CPU calculators.
 cc_binary(
     name = "libtrack_mediapipe.dylib",
     srcs = [

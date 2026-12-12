@@ -1,4 +1,3 @@
-# MediaPipe CPU pose graph for the OBS Tracking Person filter.
 max_queue_size: 1
 input_stream: "input_video_cpu"
 output_stream: "pose_landmarks"

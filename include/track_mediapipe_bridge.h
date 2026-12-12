@@ -29,7 +29,6 @@ typedef enum track_mp_delegate {
 
 typedef struct track_mp_config {
     const char *resource_root;
-    /* Path to the MediaPipe Tasks Pose Landmarker model bundle. */
     const char *graph_path;
     int delegate;
 } track_mp_config;
@@ -47,12 +46,6 @@ typedef struct track_mp_person {
 
 typedef struct track_mp_result {
     uint64_t completed_timestamp_us;
-
-    /*
-     * Legacy single-target fields are retained so the tracker core stays
-     * decoupled from multi-person selection. They mirror persons[0] when any
-     * pose is available.
-     */
     float center_x;
     float head_y;
     int has_pose;
@@ -74,8 +67,6 @@ TRACK_MP_API int track_mp_latest_result(track_mp_handle handle,
                                         track_mp_result *result);
 TRACK_MP_API const char *track_mp_last_error(track_mp_handle handle);
 
-/* Optional ABI v4 extension. Number of Metal inference nodes in this task's
- * initialized graph. An old bridge can still be used with the CPU delegate. */
 TRACK_MP_API uint32_t track_mp_metal_model_count(track_mp_handle handle);
 
 #ifdef __cplusplus

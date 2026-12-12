@@ -1,5 +1,4 @@
 #!/bin/bash
-# Use the same Python when a developer command starts from Terminal or Finder.
 set -euo pipefail
 script_dir=$(cd "$(dirname "$0")" && pwd -P)
 case "$(uname -m)" in

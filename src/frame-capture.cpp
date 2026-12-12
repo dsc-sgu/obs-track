@@ -49,8 +49,6 @@ FrameCapture::Frame FrameCapture::capture(obs_source_t *filter_source)
 {
     const uint64_t now_us = os_gettime_ns() / 1000ULL;
 
-    // OBS can request the same filter multiple times for scene/projector/
-    // preview in one video tick.  Do not recapture an already processed frame.
     if (attempted_this_tick_)
         return cached(now_us, captured_width_, captured_height_);
     attempted_this_tick_ = true;
@@ -64,8 +62,6 @@ FrameCapture::Frame FrameCapture::capture(obs_source_t *filter_source)
     if (!width || !height)
         return cached(now_us, 0, 0);
 
-    // Render into the INACTIVE buffer so failure cannot destroy the last good
-    // frame. Swap the buffers only after texrender_end().
     gs_texrender_t *next = renders_[1 - active_];
     if (!next)
         return cached(now_us, width, height);

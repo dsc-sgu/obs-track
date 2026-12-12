@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Bazel and Ninja do incremental builds. The default also covers shared ABI changes.
 set -euo pipefail
 scripts=$(cd -- "$(dirname -- "$0")" && pwd -P)
 case ${1:-} in

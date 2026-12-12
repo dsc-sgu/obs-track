@@ -1,5 +1,3 @@
-"""Prepare the pinned toolchain and local OpenCV once per architecture."""
-
 import argparse
 import json
 import os
@@ -74,7 +72,6 @@ def prepare_qt():
     with tempfile.TemporaryDirectory(dir=c.DEPS) as tmp:
         stage = Path(tmp) / "qt"
         stage.mkdir()
-        # The upstream Qt SDK includes framework symlinks. The archive is SHA-pinned.
         with tarfile.open(archive, "r:xz") as tar:
             tar.extractall(stage, filter="data")
         c.check(bool(list(stage.rglob("Qt6Config.cmake"))), "Qt SDK has no Qt6Config.cmake")
@@ -107,7 +104,6 @@ def sources():
 
 
 def opencv_options():
-    # Keep one private library, independent of the Homebrew runtime and video codecs.
     off = [
         "WITH_IPP",
         "WITH_ITT",

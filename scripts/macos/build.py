@@ -1,5 +1,3 @@
-"""Build or incrementally rebuild the MediaPipe bridge and native OBS module."""
-
 import argparse
 import hashlib
 import os
@@ -39,7 +37,6 @@ MP_INPUTS = (
 
 
 def prepare_metal_sources():
-    # The extracted MediaPipe tree may live inside the user's other Git repository.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env["GIT_CEILING_DIRECTORIES"] = str(c.MP.parent)
     for name in MP_INPUTS:
@@ -119,15 +116,10 @@ def bridge(cfg, plugin_only):
         "opt",
         "--noenable_bzlmod",
         "--cpu=darwin_" + c.ARCH,
-        # MediaPipe disables C++ toolchain resolution in its .bazelrc.
-        # Select Apple support explicitly so objc_library can compile Metal
-        # sources, including with the standalone macOS Command Line Tools.
         "--crosstool_top=@local_config_apple_cc//:toolchain",
         "--host_crosstool_top=@local_config_apple_cc//:toolchain",
         "--apple_crosstool_top=@local_config_apple_cc//:toolchain",
         "--apple_platform_type=macos",
-        # With CLT, Bazel cannot discover an Xcode version and otherwise
-        # falls back to an obsolete SDK (10.11) for Apple execution actions.
         "--macos_sdk_version=" + c.run(
             "xcrun", "--sdk", "macosx", "--show-sdk-version", capture=True
         ),

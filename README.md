@@ -22,12 +22,12 @@ GPU Support: Linux, macOS.
 
 ### Windows
 
-For native OBS on x86_64 or amd64, use `obs-track-filter_windows-x64.zip`; for arm64, use `obs-track-filter-windows-arm64.zip`.
+For native OBS on x86_64 or amd64, use `obs-track-filter-x64.zip`; for arm64, use `obs-track-filter-arm64.zip`.
 
 After downloading the release, unpack the archive and run the installation file:
 
 ```powershell
-cd obs-track-filter-{REVISION}_win64
+cd obs-track-filter-{REVISION}_win64-{ARCH}
 .\scripts\Install.cmd
 ```
 
@@ -35,7 +35,7 @@ If you prefer manual installation, extract the entire `obs-track-filter` folder 
 
 ### Linux
 
-For native OBS on x86_64, use `obs-track-filter-linux-x86_64.tar.gz`. The same archive has been tested on Ubuntu 24.04, ALT Regular and Arch Linux. It is not intended for Flatpak OBS.
+For native OBS on x86_64, use `obs-track-filter_linux-x86_64.tar.gz`. The same archive has been tested on Ubuntu 24.04, ALT Regular and Arch Linux. It is not intended for Flatpak OBS.
 
 Extract the entire `obs-track-filter` folder into `~/.config/obs-studio/plugins/` (or `$XDG_CONFIG_HOME/obs-studio/plugins/` if set). For example:
 
@@ -63,3 +63,5 @@ The plugin was built and tested on macOS (13+), Windows 10 and Linux (Ubuntu 24.
 - Linux: [build from source](BUILDING-LINUX.md).
 - macOS: [build from source](BUILDING-MACOS.md).
 - Windows: [build from source](BUILDING-WINDOWS.md).
+
+### Created by [@perfilovda](https://github.com/perfilovda), [@Ezhkin-Kot](https://github.com/Ezhkin-Kot), [@mickleon](https://github.com/mickleon), modern technology and a big heart ❤️

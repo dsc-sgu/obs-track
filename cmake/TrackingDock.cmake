@@ -1,4 +1,3 @@
-# Frontend ABI introduced in OBS 30.0; use Qt6 matching the OBS installation.
 if(EXISTS "${Qt6_DIR}/Qt6Config.cmake")
   # WidgetsTools resolves sibling packages (CoreTools and GuiTools) by name.
   get_filename_component(_track_qt_packages "${Qt6_DIR}/.." ABSOLUTE)

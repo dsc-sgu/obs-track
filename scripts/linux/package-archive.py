@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Verify and publish a portable OBS plugin built for the current Linux target."""
 import argparse
 import gzip
 import hashlib
@@ -157,7 +156,7 @@ def main():
         suffix = f"linux-{arch}.tar.gz"
     else:
         suffix = f"linux-{target}-obs{obs[1]}-{arch}.tar.gz"
-    name = f"{NAME}-{suffix}" if args.revision is None else f"{NAME}-{args.revision}_{suffix}"
+    name = f"{NAME}_{suffix}" if args.revision is None else f"{NAME}-{args.revision}_{suffix}"
     dest = args.out / name
     info = {"plugin": version, "target": os_info.get("PRETTY_NAME", target),
             "obs": obs[0], "architecture": arch, "libobs": abi,

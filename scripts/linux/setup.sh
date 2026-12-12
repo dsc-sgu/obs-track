@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Install development dependencies; users of a release archive do not run this.
 set -euo pipefail
 . /etc/os-release
 privilege=()

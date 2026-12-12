@@ -256,8 +256,6 @@ bool ensure_stages(TrackFilter *filter, uint32_t width, uint32_t height)
     return true;
 }
 
-// Update source-dependent properties at most once per second. The actual
-// source drawing and last-frame fallback live in FrameCapture.
 void update_source_metadata(TrackFilter *filter, uint32_t width,
                             uint32_t height)
 {
@@ -446,11 +444,6 @@ void consume_latest_result(TrackFilter *filter)
             selection_to_store = filter->selected_person_id;
     }
 
-    /*
-     * A different selected person is just a new target for TrackerState.
-     * Because the tracker is not reset, the crop moves to that target using
-     * the same smoothing as normal camera movement.
-     */
     filter->tracker.update(selected_result, filter->source_width,
                            filter->source_height);
 
@@ -566,10 +559,6 @@ bool advanced_group_modified(obs_properties_t *,
         obs_property_next(&child);
     }
 
-    /*
-     * Force OBS to rebuild the properties layout so hidden children are
-     * removed from the form instead of merely becoming disabled.
-     */
     return true;
 }
 
@@ -603,10 +592,6 @@ obs_properties_t *filter_properties(void *data)
 
     obs_properties_t *props = obs_properties_create();
 
-    /*
-     * Target selection is intentionally the first property in the filter:
-     * the person is chosen before any crop/output configuration.
-     */
     obs_property_t *people_list = obs_properties_add_list(
         props, "selected_person", obs_module_text("TrackFilter.TargetPerson"),
         OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
@@ -643,11 +628,6 @@ obs_properties_t *filter_properties(void *data)
                                     obs_module_text("TrackFilter.Deadzone"),
                                     0.0, deadzone_max, 1.0);
 
-    /*
-     * libobs has no separate "collapsible" group type. A checkable group gives
-     * us a clickable native group header; the modified callback then removes
-     * the nested properties from the layout while the group is closed.
-     */
     obs_properties_t *advanced = obs_properties_create();
 
     obs_property_t *head_margin = obs_properties_add_float_slider(
@@ -767,7 +747,6 @@ void *filter_create(obs_data_t *settings, obs_source_t *source)
     filter->source_fps_limit = obs_fps_limit();
 
 #ifdef __APPLE__
-    // dyld expands @loader_path relative to this plug-in, also when OBS is moved.
     filter->bridge_path = "@loader_path/../Frameworks/libtrack_mediapipe.dylib";
 #else
     const char *module_binary = obs_get_module_binary_path(obs_current_module());
@@ -885,17 +864,12 @@ void filter_render(void *data, gs_effect_t *)
     const FrameCapture::Frame captured =
         filter->capture.capture(filter->source);
     if (!captured.texture) {
-        // On a missed frame, show the original source instead of an empty
-        // RGBA texture.  FrameCapture first tries its bounded cached fallback.
         obs_source_skip_video_filter(filter->source);
         return;
     }
 
     update_source_metadata(filter, captured.width, captured.height);
 
-    // Do not duplicate GPU downscale, CPU readback or MediaPipe inference if
-    // OBS renders the filter more than once per video tick. Also don't submit
-    // a cached frame after a transient capture failure.
     if (captured.fresh) {
         const float min_scale = minimum_detection_scale(
             filter->source_width, filter->source_height);
@@ -934,7 +908,7 @@ uint32_t filter_height(void *data)
 obs_source_info make_filter_info()
 {
     obs_source_info info{};
-    info.id = kSourceId; // Keep stable so existing OBS scene collections load.
+    info.id = kSourceId;
     info.type = OBS_SOURCE_TYPE_FILTER;
     info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW;
     info.get_name = filter_name;
@@ -964,7 +938,6 @@ bool obs_module_load(void)
 void obs_module_post_load(void)
 {
 #ifdef TRACK_ENABLE_DOCK
-    // Retry if the OBS frontend was not ready during module_load.
     track_dock::initialize();
 #endif
 }

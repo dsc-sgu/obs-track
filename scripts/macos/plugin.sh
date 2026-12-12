@@ -1,5 +1,4 @@
 #!/bin/bash
-# Called by Install.command and Uninstall.command. Works with macOS /bin/bash 3.2.
 set -euo pipefail
 
 plugin_name=obs-track-filter.plugin
@@ -48,7 +47,6 @@ install_plugin() (
   mkdir -p "$parent"
   check_existing "$target"
   work=$(mktemp -d "$parent/.obs-track-install.XXXXXXXX")
-  # shellcheck disable=SC2329 # Invoked by the EXIT trap.
   cleanup() {
     local rc=$?
     if [[ -e "$work/previous" ]]; then
@@ -64,7 +62,6 @@ install_plugin() (
   for entry in "${contents_files[@]}"; do printf '%s/Contents/%s\n' "$plugin_name" "$entry"; done | LC_ALL=C sort > "$work/expected"
   unzip -Z1 "$archive" | LC_ALL=C sort > "$work/entries"
   cmp -s "$work/expected" "$work/entries" || fail 'Unexpected or missing ZIP entries.'
-  # Extract only named files into fresh regular files, preserving binary signatures.
   for entry in "${contents_files[@]}"; do
     file="$work/$plugin_name/Contents/$entry"
     mkdir -p "$(dirname "$file")"

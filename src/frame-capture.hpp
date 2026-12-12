@@ -5,15 +5,13 @@
 #include <obs-module.h>
 #include <graphics/graphics.h>
 
-// Graphics resources are accessed only on OBS' graphics thread.  init() and
-// destroy() must be called while the OBS graphics context is active.
 class FrameCapture {
 public:
     struct Frame {
-        gs_texture_t *texture = nullptr; // borrowed until next capture()
+        gs_texture_t *texture = nullptr;
         uint32_t width = 0;
         uint32_t height = 0;
-        bool fresh = false; // render/copy/inference only once per OBS video tick
+        bool fresh = false;
     };
 
     bool init();

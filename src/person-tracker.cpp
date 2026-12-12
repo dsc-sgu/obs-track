@@ -31,7 +31,7 @@ bool descriptor_present(const float *values)
         sum += std::fabs(values[index]);
     return sum > 0.01f;
 }
-} // namespace
+}
 
 void PersonTracker::reset()
 {
@@ -49,7 +49,6 @@ float PersonTracker::appearance_distance(
     for (size_t index = 0; index < TRACK_MP_APPEARANCE_BINS; ++index)
         distance += std::fabs(a[index] - b[index]);
 
-    // Three independently-normalised four-bin channel histograms.
     return std::clamp(distance / 6.0f, 0.0f, 1.0f);
 }
 
@@ -179,8 +178,6 @@ void PersonTracker::update(const track_mp_result &result,
     std::vector<bool> detection_used(detection_count, false);
     std::vector<bool> track_used(tracks_.size(), false);
 
-    // Match the actively selected person first. Appearance receives the
-    // strongest weight here, which reduces identity swaps during crossings.
     if (preferred_track_id != 0) {
         auto preferred_it = std::find_if(
             tracks_.begin(), tracks_.end(),

@@ -16,7 +16,6 @@
 namespace track_dock {
 constexpr int thumb_width = 240;
 constexpr int thumb_height = thumb_width;
-// Logical pixels, independent of the stored portrait resolution.
 constexpr int icon_side = 64;
 constexpr int tile_width = 80;
 constexpr int tile_height = 90;
@@ -32,8 +31,6 @@ constexpr int grid_height(int count, int columns) noexcept
 {
     return count > 0 ? (1 + tile_row(count - 1, columns)) * (tile_height + tile_gap) - tile_gap : 0;
 }
-// Do not increase inference resolution or do an extra GPU readback. Retain
-// more detail from the already mapped input for the higher-res snapshots.
 constexpr uint32_t preview_max_edge = 768;
 constexpr size_t preview_history_limit = 16;
 constexpr uint64_t stale_us = 2000000;
@@ -61,7 +58,6 @@ struct PreviewFrame {
     std::vector<uint8_t> rgba;
 };
 
-// Called only for an already mapped inference input. No new GPU readback.
 inline PreviewFrame make_preview(const uint8_t *rgba, uint32_t stride,
                                  uint32_t w, uint32_t h, uint64_t timestamp)
 {
@@ -89,9 +85,6 @@ inline PreviewFrame make_preview(const uint8_t *rgba, uint32_t stride,
     return out;
 }
 
-// Crop in pixel coordinates (not normalized coordinates): a square in a
-// landscape or portrait frame must remain square. The landmark envelope does
-// not include the top of the hair; use the nose height plus a safety margin.
 struct SquareCrop {
     int x = 0, y = 0, side = 0;
 };
@@ -110,7 +103,6 @@ inline SquareCrop thumbnail_crop(uint32_t w, uint32_t h,
     const double bw = right - left, bh = bottom - top;
     if (bw <= 0 || bh <= 0) return {};
     const double nose = std::isfinite(p.head_y) ? norm(p.head_y) * h : top;
-    // Aim for head and upper body, allowing context above the landmarks.
     const double margin = std::max({2.0, bh * 0.18, bw * 0.16});
     const double target_top = std::min(top - margin, nose - 1.35 * margin);
     const double wanted_side = std::max({bw * 1.20, bh * 0.65,
@@ -119,8 +111,6 @@ inline SquareCrop thumbnail_crop(uint32_t w, uint32_t h,
                                     double(std::min(w, h))))), 1, int(std::min(w, h)));
     const int x = std::clamp(int(std::floor((left + right - side) / 2.0)),
                              0, int(w) - side);
-    // Shift the square inward at the frame edges; do not pad or stretch it.
-    // In a constrained square, keep the nose inside even with raised arms.
     const double y_target = std::max(target_top, nose + std::min(margin, side * 0.25) - side);
     const int y = std::clamp(int(std::floor(y_target)), 0, int(h) - side);
     return {x, y, side};
@@ -135,8 +125,6 @@ inline Thumbnail make_thumbnail(const uint8_t *rgba, uint32_t stride, uint32_t w
     const auto crop = thumbnail_crop(w, h, p);
     if (!crop.side) return out;
     out.rgba.resize(thumb_width * thumb_height * 4);
-    // Bilinear sampling in the original square (pixel-center convention).
-    // Clamp both neighbors to the crop so we never read outside it.
     struct Sample { int lo, hi; unsigned weight; };
     std::array<Sample, thumb_width> positions{};
     for (int i = 0; i < thumb_width; ++i) {
@@ -146,8 +134,6 @@ inline Thumbnail make_thumbnail(const uint8_t *rgba, uint32_t stride, uint32_t w
         positions[i] = {lo, std::min(lo + 1, crop.side - 1),
                         unsigned(std::lround((pos - lo) * 256.0))};
     }
-    // Separable filter: cache the two horizontal rows. Adjacent output
-    // rows often reuse them; the vertical pass reads contiguous memory.
     using Row = std::array<uint16_t, thumb_width * 4>;
     Row row_a{}, row_b{};
     Row *top = &row_a, *bottom = &row_b;
@@ -232,8 +218,6 @@ public:
         return snapshot_;
     }
 
-    // The result is asynchronous: retain the already mapped input for a
-    // possible membership change. No extra GPU readback or periodic portraits.
     void remember(const uint8_t *rgba, uint32_t stride, uint32_t w, uint32_t h,
                   uint64_t timestamp, uint64_t /*now*/)
     {
@@ -266,9 +250,6 @@ public:
             std::lock_guard<std::mutex> l(mutex_);
             if (!watching.load())
                 return;
-            // The tracker supplies visible people sorted by persistent ID.
-            // A replacement at the same count is also a membership change;
-            // otherwise the panel could display the wrong person's portrait.
             bool changed = people.size() != snapshot_.people.size();
             if (!changed)
                 for (size_t i = 0; i < people.size(); ++i)
@@ -278,7 +259,7 @@ public:
             snapshot_.updated = now;
             if (changed) {
                 images_pending_ = true;
-                ++generation_; // Invalidate any thumbnail job for old membership.
+                ++generation_;
                 if (snapshot_.images) {
                     auto kept = std::make_shared<std::vector<Thumbnail>>();
                     for (const auto &thumb : *snapshot_.images)
@@ -298,13 +279,12 @@ public:
                 return;
             }
             if (history_.empty() || history_.front().timestamp != timestamp)
-                return; // Retry a pending refresh on the next matched result.
-            if (!images_pending_) {
+                return; 
                 history_.pop_front();
                 return;
             }
             frame = std::move(history_.front());
-            history_.pop_front(); // Keep later submitted frames for later results.
+            history_.pop_front();
             generation = generation_;
         }
         auto images = std::make_shared<std::vector<Thumbnail>>();
@@ -321,4 +301,4 @@ public:
         images_pending_ = false;
     }
 };
-} // namespace track_dock
+}

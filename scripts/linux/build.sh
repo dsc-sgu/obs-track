@@ -2,7 +2,7 @@
 set -euo pipefail
 
 src=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
-work=${TRACK_WORK_DIR:-$HOME/build/obs-tracking-person-0.7.0}
+work=${TRACK_WORK_DIR:-$HOME/build/obs-tracking-person}
 mp=${TRACK_MEDIAPIPE_ROOT:-$work/mediapipe-v0.10.35}
 . /etc/os-release
 arch=$(uname -m)
@@ -46,7 +46,6 @@ bridge_signature() {
 }
 reuse_bridge=false
 if [[ -n ${TRACK_RUNTIME_DIR:-} ]]; then
-  # Explicit prebuilt input; verify the same staged dependencies as a fresh build.
   runtime=$(realpath -e -- "$TRACK_RUNTIME_DIR")
   bridge="$runtime/libtrack_mediapipe.so"
   cv_runtime="$runtime/opencv"
@@ -64,7 +63,6 @@ fi
 build_bridge() {
   local bazel bazel_arch tmp opencv include pkg
   "$cc" --version
-  # The same checkout and Bazel output base can serve the older one-person build.
   if [[ ! -d "$mp" ]]; then
     git clone --depth 1 --branch v0.10.35 https://github.com/google-ai-edge/mediapipe.git "$mp"
   fi
@@ -97,7 +95,6 @@ build_bridge() {
     fi
   fi
 
-  # Feed Bazel headers and libraries from the same private OpenCV build.
   opencv="$build/opencv-repo"
   mkdir -p "$opencv"
   printf 'workspace(name = "linux_opencv")\n' > "$opencv/WORKSPACE"
@@ -151,7 +148,6 @@ model=$(realpath -- "$model")
 if [[ $reuse_bridge == false ]]; then
   bash "$src/scripts/linux/build-opencv.sh"
   mkdir -p -- "$(dirname -- "$mp")" "$build/bridge"
-  # Different copies of the plugin can share the same MediaPipe checkout.
   exec 8>"${mp%/}.track-obs.lock"
   flock -x 8
   build_bridge "$@"

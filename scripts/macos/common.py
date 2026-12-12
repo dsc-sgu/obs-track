@@ -1,5 +1,3 @@
-"""Common settings for the macOS developer commands. Python 3.12+."""
-
 from __future__ import annotations
 
 import contextlib
@@ -196,8 +194,6 @@ def basic_checks(build_tools=True):
     m = re.search(r"(\d+)\.(\d+)", v)
     check(m and tuple(map(int, m.groups())) >= (3, 28), "CMake 3.28+ is required.")
     print(v, " / ", ARCH, flush=True)
-    # CMake/Ninja use the macOS SDK and Clang directly. Do not require
-    # xcodebuild here: it is absent from standalone Command Line Tools.
     run("xcrun", "clang", "--version")
     sdk = run("xcrun", "--sdk", "macosx", "--show-sdk-path", capture=True)
     check(Path(sdk).is_dir(), f"Missing macOS SDK: {sdk}")

@@ -20,7 +20,6 @@
 
 namespace track_dock {
 namespace {
-// Keep the old ID so OBS can restore existing dock layouts.
 constexpr char dock_id[] = "tracking-person-people-dock";
 std::mutex registry_mutex;
 std::map<obs_source_t *, std::weak_ptr<State>> registry;
@@ -42,7 +41,6 @@ bool collect_item(obs_scene_t *, obs_sceneitem_t *item, void *data)
 void scan_filter(obs_source_t *parent, obs_source_t *filter, void *data)
 {
     auto &entry = *static_cast<Entry *>(data);
-    // One section per source. Prefer the first enabled Tracking Person filter.
     if (entry.enabled)
         return;
     std::shared_ptr<State> state;
@@ -66,8 +64,6 @@ void scan_source(obs_source_t *source, Scan &scan)
     if (entry.state)
         scan.entries.push_back(std::move(entry));
     if (auto *scene = obs_group_or_scene_from_source(source)) {
-        // libobs enumerates in render order (bottom to top). The Sources dock
-        // displays the reverse order, independently at each nesting level.
         std::vector<obs_source_t *> items;
         obs_scene_enum_items(scene, collect_item, &items);
         for (auto it = items.rbegin(); it != items.rend(); ++it) {
@@ -77,9 +73,6 @@ void scan_source(obs_source_t *source, Scan &scan)
     }
 }
 
-// A width-driven grid with only a one-tile minimum width. Using a fixed-size
-// QGridLayout here would keep its old column minimum and defeat shrink/reflow.
-// This widget owns no video state; resize simply moves the existing buttons.
 class TilePanel final : public QWidget {
     std::vector<QToolButton *> tiles_;
     void reflow()
@@ -194,7 +187,6 @@ public:
     const Entry &entry() const { return entry_; }
     void update_entry(const Entry &entry)
     {
-        // A section is reused only for the same filter state.
         if (entry_.label != entry.label) header_->setText(entry.label);
         entry_ = entry;
         sync_watch();
@@ -238,7 +230,6 @@ public:
                 tile->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
                 connect(tile, &QToolButton::clicked, this, [this, id, tile] {
                     if (!watched_) return;
-                    // Immediate visual feedback; the next snapshot confirms it.
                     for (auto *other : people_->tiles()) other->setChecked(other == tile);
                     entry_.state->requested.store(id);
                 });
@@ -260,7 +251,6 @@ public:
                     }
             }
         }
-        // Selection changes do not regenerate or rebuild the portraits.
         for (size_t i = 0; i < people_->tiles().size(); ++i) {
             const bool active = ids_[i] == snap.selected;
             if (people_->tiles()[i]->isChecked() != active) people_->tiles()[i]->setChecked(active);
@@ -292,7 +282,6 @@ class Dock final : public QWidget {
             for (size_t i = 0; i < sections_.size(); ++i) sections_[i]->update_entry(found.entries[i]);
             return;
         }
-        // Retain expanded sections and their snapshots when another source changes.
         auto old = std::move(sections_);
         sections_.clear();
         for (auto *section : old) sections_layout_->removeWidget(section);
@@ -319,7 +308,6 @@ class Dock final : public QWidget {
         if (!active_ || !isVisible()) return;
         const auto now = now_us();
         if (!last_scan_ || now - last_scan_ >= 600000) { last_scan_ = now; scan(); }
-        // This is a lightweight snapshot check, not a periodic portrait refresh.
         for (auto *section : sections_) section->refresh();
     }
 protected:
@@ -348,7 +336,6 @@ public:
         layout->addWidget(empty_);
         auto *scroll = new QScrollArea(this);
         scroll->setWidgetResizable(true);
-        // A very narrow dock may scroll horizontally; never squeeze the squares.
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         content_ = new QWidget(scroll);
         sections_layout_ = new QVBoxLayout(content_);

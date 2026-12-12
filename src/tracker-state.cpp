@@ -165,7 +165,6 @@ void TrackerState::update(const track_mp_result &result,
         return;
     last_result_timestamp_ = result.completed_timestamp_us;
 
-    // Keep the last crop until tracking data becomes available again.
     if (!result.has_pose) {
         target_offset_x_ = offset_x_;
         target_offset_y_ = offset_y_;

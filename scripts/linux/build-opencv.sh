@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Build a private OpenCV SDK and a runtime directory in the target environment.
 set -euo pipefail
 src=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 arch=$(uname -m)
@@ -43,7 +42,6 @@ cmake -S "$source_dir" -B "$work/obj" -G Ninja \
   -DWITH_JPEG=OFF -DWITH_PNG=OFF -DWITH_TIFF=OFF -DWITH_WEBP=OFF -DWITH_OPENEXR=OFF \
   -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_PROTOBUF=OFF
 cmake --build "$work/obj" --parallel "$jobs"
-# Use a clean install prefix so changing BUILD_LIST cannot leave stale runtime files.
 mkdir -p "$work/sdk" "$work/runtime"
 find "$work/sdk/lib" -maxdepth 1 -name 'libopencv_*.so*' -delete 2>/dev/null || [[ ! -d "$work/sdk/lib" ]]
 cmake --install "$work/obj"

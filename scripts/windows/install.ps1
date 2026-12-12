@@ -21,7 +21,7 @@ if (!$Architecture) {
     } else {
         $available = @(foreach ($candidate in 'x64','arm64') {
             $folder = if ($developer) { Join-Path $root (Get-TrackStage $candidate) } else { $root }
-            if (Test-Path -LiteralPath (Join-Path $folder "$TrackName-windows-$candidate.zip") -PathType Leaf) { $candidate }
+            if (Test-Path -LiteralPath (Join-Path $folder "$TrackName-$candidate.zip") -PathType Leaf) { $candidate }
         })
         if ($available.Count -eq 0) { throw 'No plugin ZIP found. Run Build.cmd or extract a complete release ZIP.' }
         if ($available.Count -eq 1) {

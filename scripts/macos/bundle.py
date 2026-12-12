@@ -1,5 +1,3 @@
-"""Bundle assembly, Mach-O checks and release ZIP creation for macOS."""
-
 import json
 import os
 import plistlib

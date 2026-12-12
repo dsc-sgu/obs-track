@@ -3,7 +3,6 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 licenses(["restricted"])
 package(default_visibility = ["//visibility:public"])
 
-# Linux and Windows use the same multi-person Tasks implementation.
 cc_binary(
     name = "libtrack_mediapipe.so",
     srcs = ["track_mediapipe_tasks_bridge.cc", "track_mediapipe_bridge.h"],

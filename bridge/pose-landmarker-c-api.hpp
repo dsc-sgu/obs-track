@@ -79,8 +79,6 @@ public:
             message = error.describe("MediaPipe video inference failed");
             return false;
         }
-        // The task owns no result buffers. Release them through its DLL even
-        // if allocating space for the converted landmarks throws.
         std::unique_ptr<PoseLandmarkerResult, decltype(&MpPoseLandmarkerCloseResult)>
             cleanup(&result, &MpPoseLandmarkerCloseResult);
         out.pose_landmarks.resize(result.pose_landmarks_count);

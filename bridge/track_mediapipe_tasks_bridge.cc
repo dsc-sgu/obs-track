@@ -244,8 +244,6 @@ public:
         landmarker_ = std::move(created).value();
 #ifdef __APPLE__
         if (config.delegate == TRACK_MP_DELEGATE_GPU) {
-            // Inspect the expanded, initialized graph. MediaPipe's selector can
-            // otherwise silently choose a CPU calculator when a GPU one is missing.
             for (const auto &node : landmarker_->GetTrackingGraphConfig().node()) {
                 const auto &name = node.calculator();
                 if (name.rfind("InferenceCalculator", 0) != 0)
