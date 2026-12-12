@@ -1,4 +1,4 @@
-## OBS Tracking Person
+# OBS Tracking Person
 
 A plugin for [OBS Studio](https://obsproject.com/) tracks the movements of people available in the source and features a panel for quickly switching between them within a scene. It is used to host live streams or record video presentations in both landscape and portrait orientations.
 
@@ -60,7 +60,7 @@ cd obs-track-filter-{REVISION}_macos-{ARCH}
 
 ## Building from source
 
-The plugin was built and tested on macOS (13+), Windows 10 and Linux (Ubuntu 24.04, ALT Regular, Arch).
+The plugin was built and tested on macOS (13+), Windows 10 and Linux (Ubuntu 24.04 (OBS 30.0.2), ALT Regular (OBS 33.0.3), Arch (OBS 33.0.3)).
 
 - Linux: [build from source](BUILDING-LINUX.md).
 - macOS: [build from source](BUILDING-MACOS.md).
