@@ -45,10 +45,21 @@ mkdir -p -- "$plugins"
 tar -xzf obs-track-filter-linux-x86_64.tar.gz -C "$plugins"
 ```
 
+### macOS
+
+For native OBS on x86_64 or amd64, use `obs-track-filter-x86_64.zip`; for arm64, use `obs-track-filter-arm64.zip`.
+
+After downloading the release, unpack the archive and run the installation file:
+
+```bash
+cd obs-track-filter-{REVISION}_macos-{ARCH}
+./scripts/Install.command
+```
+
 ## Building from source
 
-The plugin was built and tested on MacOS (13+), Windows and Linux (Ubuntu 24.04, ALT Regular, Arch).
+The plugin was built and tested on macOS (13+), Windows 10 and Linux (Ubuntu 24.04, ALT Regular, Arch).
 
 - Linux: [build from source](BUILDING-LINUX.md).
 - macOS: [build from source](BUILDING-MACOS.md).
-- Windows: [build and install](BUILDING-WINDOWS.md).
+- Windows: [build from source](BUILDING-WINDOWS.md).

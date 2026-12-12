@@ -257,18 +257,18 @@ def release(revision, identity=None, profile=None):
             print("Apple accepted submission", result.get("id", ""))
         else:
             print("Test distribution. Apple notarization was not requested.")
-        for rel in (
-            "scripts/macos/Install.command",
-            "scripts/macos/Uninstall.command",
-            "scripts/macos/plugin.sh",
-        ):
-            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(c.ROOT / rel, folder / rel)
+        scripts = folder / "scripts"
+        scripts.mkdir(exist_ok=True)
+        for entry in ("Install.command", "Uninstall.command", "plugin.sh"):
+            target = scripts / entry
+            shutil.copy2(c.ROOT / "scripts/macos" / entry, target)
+            if entry.endswith(".command"):
+                target.chmod(target.stat().st_mode | 0o111)
         result = tmp / (name + ".zip")
         zip_tree(folder, result)
         with zipfile.ZipFile(result) as z:
             c.check(len(z.namelist()) == 5, "Unexpected release contents.")
-            for entry in ("scripts/macos/Install.command", "scripts/macos/Uninstall.command"):
+            for entry in ("scripts/Install.command", "scripts/Uninstall.command"):
                 c.check(
                     (z.getinfo(name + "/" + entry).external_attr >> 16) & 0o111,
                     "Lost executable permissions.",
