@@ -29,7 +29,6 @@ else()
   find_package(libobs CONFIG REQUIRED)
 endif()
 
-
 add_library(obs-track-filter MODULE
   src/track-filter.cpp
   src/frame-capture.cpp
@@ -41,10 +40,6 @@ add_library(obs-track-filter MODULE
 target_include_directories(obs-track-filter PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-target_compile_definitions(obs-track-filter PRIVATE
-  PLUGIN_VERSION="${PROJECT_VERSION}"
 )
 
 target_link_libraries(obs-track-filter PRIVATE OBS::libobs ${CMAKE_DL_LIBS})
@@ -170,7 +165,6 @@ if(WIN32)
   endif()
 elseif(APPLE)
   target_link_options(obs-track-filter PRIVATE "LINKER:-headerpad_max_install_names")
-  target_compile_options(obs-track-filter PRIVATE -Wall -Wextra -Wpedantic)
   set_target_properties(obs-track-filter PROPERTIES
     PREFIX "" SUFFIX "" BUILD_WITH_INSTALL_RPATH YES
     INSTALL_RPATH "@executable_path/../Frameworks")
@@ -263,7 +257,6 @@ if(TRACK_BUILD_TESTS)
   target_include_directories(dock-preview-bench PRIVATE src include)
   target_link_libraries(dock-preview-bench PRIVATE Threads::Threads)
   if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    find_package(Threads REQUIRED)
     add_executable(bridge-frame-check tests/bridge-frame-check.cpp src/mediapipe-loader.cpp)
     target_include_directories(bridge-frame-check PRIVATE include src)
     target_link_libraries(bridge-frame-check PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
@@ -277,35 +270,19 @@ if(TRACK_BUILD_TESTS)
     src/tracker-state.cpp
   )
   target_include_directories(track-state-test PRIVATE include src)
-  if(MSVC)
-    target_compile_options(track-state-test PRIVATE /W4 /EHsc /utf-8)
-  else()
-    target_compile_options(track-state-test PRIVATE -Wall -Wextra -Wpedantic)
-  endif()
   add_test(NAME track-state-test COMMAND track-state-test)
-
 
   add_executable(person-tracker-test
     tests/person-tracker-test.cpp
     src/person-tracker.cpp
   )
   target_include_directories(person-tracker-test PRIVATE include src)
-  if(MSVC)
-    target_compile_options(person-tracker-test PRIVATE /W4 /EHsc /utf-8)
-  else()
-    target_compile_options(person-tracker-test PRIVATE -Wall -Wextra -Wpedantic)
-  endif()
   add_test(NAME person-tracker-test COMMAND person-tracker-test)
 
   add_library(track-mock-bridge MODULE tests/mock-mediapipe-bridge.cpp)
   target_include_directories(track-mock-bridge PRIVATE include)
   target_compile_definitions(track-mock-bridge PRIVATE TRACK_MP_BRIDGE_BUILD)
   set_target_properties(track-mock-bridge PROPERTIES PREFIX "")
-  if(MSVC)
-    target_compile_options(track-mock-bridge PRIVATE /W4 /EHsc /utf-8)
-  else()
-    target_compile_options(track-mock-bridge PRIVATE -Wall -Wextra -Wpedantic)
-  endif()
 
   add_executable(mediapipe-loader-test
     tests/mediapipe-loader-test.cpp
@@ -313,34 +290,30 @@ if(TRACK_BUILD_TESTS)
   )
   target_include_directories(mediapipe-loader-test PRIVATE include src)
   target_link_libraries(mediapipe-loader-test PRIVATE ${CMAKE_DL_LIBS})
-  if(MSVC)
-    target_compile_options(mediapipe-loader-test PRIVATE /W4 /EHsc /utf-8)
-  else()
-    target_compile_options(mediapipe-loader-test PRIVATE -Wall -Wextra -Wpedantic)
-  endif()
   add_test(NAME mediapipe-loader-test
     COMMAND mediapipe-loader-test $<TARGET_FILE:track-mock-bridge>)
 
-endif()
-
-if(TRACK_BUILD_TESTS)
   add_executable(frame-capture-policy-test tests/frame-capture-policy-test.cpp)
   target_include_directories(frame-capture-policy-test PRIVATE src)
   add_test(NAME frame-capture-policy-test COMMAND frame-capture-policy-test)
-endif()
 
-if(TRACK_BUILD_TESTS)
-  foreach(test_target track-state-test person-tracker-test mediapipe-loader-test frame-capture-policy-test)
+  add_executable(delegate-policy-test tests/delegate-policy-test.cpp)
+  target_include_directories(delegate-policy-test PRIVATE include src)
+  add_test(NAME delegate-policy-test COMMAND delegate-policy-test)
+
+  foreach(test_target track-state-test person-tracker-test mediapipe-loader-test track-mock-bridge)
+    if(MSVC)
+      target_compile_options(${test_target} PRIVATE /W4 /EHsc /utf-8)
+    else()
+      target_compile_options(${test_target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+  endforeach()
+  foreach(test_target track-state-test person-tracker-test mediapipe-loader-test
+                      frame-capture-policy-test dock-preview-test delegate-policy-test)
     if(MSVC)
       target_compile_options(${test_target} PRIVATE /UNDEBUG)
     else()
       target_compile_options(${test_target} PRIVATE -UNDEBUG)
     endif()
   endforeach()
-endif()
-
-if(TRACK_BUILD_TESTS)
-  add_executable(delegate-policy-test tests/delegate-policy-test.cpp)
-  target_include_directories(delegate-policy-test PRIVATE include src)
-  add_test(NAME delegate-policy-test COMMAND delegate-policy-test)
 endif()

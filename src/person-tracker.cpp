@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <tuple>
 
 namespace {
 constexpr uint64_t kTrackMemoryUs = 3000000ULL;
@@ -155,8 +154,8 @@ void PersonTracker::apply_detection(Track &track,
     track.visible = true;
 }
 
-uint64_t PersonTracker::add_track(const track_mp_person &person,
-                                  uint64_t timestamp_us)
+void PersonTracker::add_track(const track_mp_person &person,
+                              uint64_t timestamp_us)
 {
     Track track{};
     track.id = next_id_++;
@@ -164,7 +163,6 @@ uint64_t PersonTracker::add_track(const track_mp_person &person,
         track.appearance[index] = person.appearance[index];
     apply_detection(track, person, timestamp_us);
     tracks_.push_back(track);
-    return track.id;
 }
 
 void PersonTracker::update(const track_mp_result &result,
@@ -285,10 +283,6 @@ std::vector<TrackedPersonView> PersonTracker::visible_people() const
         if (track.visible)
             output.push_back(view(track));
     }
-    std::sort(output.begin(), output.end(),
-              [](const TrackedPersonView &a, const TrackedPersonView &b) {
-                  return a.id < b.id;
-              });
     return output;
 }
 

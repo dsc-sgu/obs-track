@@ -6,7 +6,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $TrackName = 'obs-track-filter'
 $TrackArchitecture = $TrackArchitecture.ToLowerInvariant()
-$TrackZipName = "$TrackName-$TrackArchitecture.zip"
+$TrackArchName = if ($TrackArchitecture -eq 'x64') { 'x86_64' } else { $TrackArchitecture }
+$TrackZipName = "$TrackName-$TrackArchName.zip"
 function Get-TrackStage([ValidateSet('x64','arm64')][string]$Architecture) {
     return "stage/windows-$($Architecture.ToLowerInvariant())"
 }

@@ -69,9 +69,10 @@ inline PreviewFrame make_preview(const uint8_t *rgba, uint32_t stride,
     out.width = std::max(1u, uint32_t(std::lround(w * scale)));
     out.height = std::max(1u, uint32_t(std::lround(h * scale)));
     out.rgba.resize(size_t(out.width) * out.height * 4);
-    std::vector<size_t> offsets(out.width);
-    for (uint32_t x = 0; x < out.width; ++x)
-        offsets[x] = size_t(uint64_t(x) * w / out.width) * 4;
+    std::array<size_t, preview_max_edge> offsets;
+    if (out.width != w)
+        for (uint32_t x = 0; x < out.width; ++x)
+            offsets[x] = size_t(uint64_t(x) * w / out.width) * 4;
     for (uint32_t y = 0; y < out.height; ++y) {
         const auto *src = rgba + size_t(uint64_t(y) * h / out.height) * stride;
         auto *dst = out.rgba.data() + size_t(y) * out.width * 4;
@@ -219,7 +220,7 @@ public:
     }
 
     void remember(const uint8_t *rgba, uint32_t stride, uint32_t w, uint32_t h,
-                  uint64_t timestamp, uint64_t /*now*/)
+                  uint64_t timestamp)
     {
         if (!watching.load(std::memory_order_relaxed))
             return;
@@ -279,7 +280,8 @@ public:
                 return;
             }
             if (history_.empty() || history_.front().timestamp != timestamp)
-                return; 
+                return;
+            if (!images_pending_) {
                 history_.pop_front();
                 return;
             }
@@ -296,9 +298,10 @@ public:
         std::lock_guard<std::mutex> l(mutex_);
         if (!watching.load() || generation != generation_)
             return;
+        images_pending_ = std::any_of(images->begin(), images->end(),
+                                      [](const auto &image) { return image.rgba.empty(); });
         snapshot_.images = std::move(images);
         ++snapshot_.image_revision;
-        images_pending_ = false;
     }
 };
 }

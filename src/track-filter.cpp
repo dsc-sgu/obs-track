@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 OBS_DECLARE_MODULE()
@@ -76,7 +77,7 @@ struct TrackFilter {
     bool bridge_initialization_attempted = false;
     std::string bridge_path;
     std::string resource_root;
-    std::string graph_path;
+    std::string model_path;
     std::string last_bridge_runtime_error;
     uint64_t last_result_timestamp_us = 0;
     int inference_fps = 30;
@@ -86,7 +87,7 @@ struct TrackFilter {
 #ifdef TRACK_ENABLE_DOCK
     std::shared_ptr<track_dock::State> dock_state = std::make_shared<track_dock::State>();
 #endif
-    std::mutex people_mutex;
+    std::mutex properties_mutex;
     uint64_t selected_person_id = 0;
     std::vector<uint64_t> visible_person_ids;
     float last_selected_x = 0.5f;
@@ -151,7 +152,6 @@ int source_fps_from_settings(obs_source_t *target)
     if (!settings)
         return limit;
 
-    // Prefer a source-native frame rate when the source exposes one.
     const int64_t frame_interval = obs_data_get_int(settings, "frame_interval");
     if (frame_interval > 0) {
         const double fps = 10000000.0 / static_cast<double>(frame_interval);
@@ -259,8 +259,11 @@ bool ensure_stages(TrackFilter *filter, uint32_t width, uint32_t height)
 void update_source_metadata(TrackFilter *filter, uint32_t width,
                             uint32_t height)
 {
-    filter->source_width = width;
-    filter->source_height = height;
+    if (filter->source_width != width || filter->source_height != height) {
+        std::lock_guard<std::mutex> lock(filter->properties_mutex);
+        filter->source_width = width;
+        filter->source_height = height;
+    }
 
     const uint64_t now = monotonic_us();
     if (filter->last_fps_probe_us &&
@@ -271,11 +274,15 @@ void update_source_metadata(TrackFilter *filter, uint32_t width,
     if (!target)
         return;
 
-    const int previous_limit = filter->source_fps_limit;
-    filter->source_fps_limit = source_fps_from_settings(target);
+    const int limit = source_fps_from_settings(target);
     filter->last_fps_probe_us = now;
-    if (filter->source_fps_limit != previous_limit)
-        obs_source_update_properties(filter->source);
+    if (filter->source_fps_limit == limit)
+        return;
+    {
+        std::lock_guard<std::mutex> lock(filter->properties_mutex);
+        filter->source_fps_limit = limit;
+    }
+    obs_source_update_properties(filter->source);
 }
 
 bool render_inference_texture(TrackFilter *filter, gs_texture_t *source,
@@ -340,7 +347,7 @@ void initialize_bridge_if_needed(TrackFilter *filter)
     filter->bridge_initialization_attempted = true;
 
     if (!filter->mediapipe.load(filter->bridge_path, filter->resource_root,
-                                filter->graph_path, filter->delegate)) {
+                                filter->model_path, filter->delegate)) {
         blog(LOG_ERROR, "[Tracking Person] MediaPipe bridge: %s",
              filter->mediapipe.error().c_str());
         return;
@@ -378,16 +385,18 @@ void consume_latest_result(TrackFilter *filter)
     selected_result.completed_timestamp_us = result.completed_timestamp_us;
     bool selection_changed = false;
     bool people_changed = false;
-    uint64_t selection_to_store = 0;
+    uint64_t selected_id;
+    std::vector<TrackedPersonView> visible;
 
     {
-        std::lock_guard<std::mutex> lock(filter->people_mutex);
+        std::lock_guard<std::mutex> lock(filter->properties_mutex);
 
         filter->people.update(result, filter->selected_person_id);
-        const auto visible = filter->people.visible_people();
-        const auto current_ids = visible_person_ids(visible);
+        visible = filter->people.visible_people();
+        auto current_ids = visible_person_ids(visible);
         people_changed = current_ids != filter->visible_person_ids;
-        filter->visible_person_ids = current_ids;
+        if (people_changed)
+            filter->visible_person_ids = std::move(current_ids);
 
 #ifdef TRACK_ENABLE_DOCK
         const auto requested = filter->dock_state->requested.exchange(0);
@@ -435,25 +444,24 @@ void consume_latest_result(TrackFilter *filter)
             filter->last_selected_y = selected->center_y;
         }
 
-#ifdef TRACK_ENABLE_DOCK
-        if (filter->dock_state->watching.load(std::memory_order_relaxed))
-            filter->dock_state->publish(visible, filter->selected_person_id,
-                                        track_dock::now_us(), result.completed_timestamp_us);
-#endif
-        if (selection_changed)
-            selection_to_store = filter->selected_person_id;
+        selected_id = filter->selected_person_id;
     }
+#ifdef TRACK_ENABLE_DOCK
+    if (filter->dock_state->watching.load(std::memory_order_relaxed))
+        filter->dock_state->publish(visible, selected_id, track_dock::now_us(),
+                                    result.completed_timestamp_us);
+#endif
 
     filter->tracker.update(selected_result, filter->source_width,
                            filter->source_height);
 
     if (selection_changed)
-        store_selected_person(filter, selection_to_store);
+        store_selected_person(filter, selected_id);
     if (people_changed || selection_changed)
         obs_source_update_properties(filter->source);
 }
 
-void stage_and_submit(TrackFilter *filter, gs_texture_t *inference_texture,
+void stage_and_submit(TrackFilter *filter, gs_texture_t *source,
                       uint32_t width, uint32_t height)
 {
     initialize_bridge_if_needed(filter);
@@ -470,7 +478,10 @@ void stage_and_submit(TrackFilter *filter, gs_texture_t *inference_texture,
     if (filter->last_submit_us && now - filter->last_submit_us < interval)
         return;
 
-    if (!ensure_stages(filter, width, height))
+    if (!render_inference_texture(filter, source, width, height))
+        return;
+    auto *inference_texture = gs_texrender_get_texture(filter->inference_render);
+    if (!inference_texture || !ensure_stages(filter, width, height))
         return;
 
     const size_t read_index = (filter->stage_write_index + 1) % kStageCount;
@@ -486,7 +497,7 @@ void stage_and_submit(TrackFilter *filter, gs_texture_t *inference_texture,
                 filter->last_submit_us = now;
 #ifdef TRACK_ENABLE_DOCK
                 filter->dock_state->remember(data, linesize, width, height,
-                                             filter->timestamp_us, track_dock::now_us());
+                                             filter->timestamp_us);
 #endif
             } else {
                 const std::string submit_error =
@@ -565,23 +576,26 @@ bool advanced_group_modified(obs_properties_t *,
 obs_properties_t *filter_properties(void *data)
 {
     auto *filter = static_cast<TrackFilter *>(data);
-    const uint32_t source_width = filter ? filter->source_width : 0;
-    const uint32_t source_height = filter ? filter->source_height : 0;
-    const int fps_max = filter ? std::max(1, filter->source_fps_limit)
-                               : obs_fps_limit();
+    uint32_t source_width = 0, source_height = 0;
+    int fps_max;
+    TrackerSettings current{};
+    std::vector<uint64_t> ids;
+    if (filter) {
+        std::lock_guard<std::mutex> lock(filter->properties_mutex);
+        source_width = filter->source_width;
+        source_height = filter->source_height;
+        fps_max = std::max(1, filter->source_fps_limit);
+        current = filter->settings;
+        ids = filter->visible_person_ids;
+    } else {
+        fps_max = obs_fps_limit();
+    }
     const float scale_min = minimum_detection_scale(source_width, source_height);
     const float zoom_max = maximum_zoom(source_width, source_height);
-    const float deadzone_max = filter
-                                   ? maximum_deadzone(source_width, source_height,
-                                                      filter->settings)
-                                   : 3840.0f;
+    const float deadzone_max = maximum_deadzone(source_width, source_height, current);
 
-    std::vector<TrackedPersonView> visible;
     bool advanced_expanded = false;
     if (filter) {
-        std::lock_guard<std::mutex> lock(filter->people_mutex);
-        visible = filter->people.visible_people();
-
         obs_data_t *current_settings = obs_source_get_settings(filter->source);
         if (current_settings) {
             advanced_expanded =
@@ -596,19 +610,19 @@ obs_properties_t *filter_properties(void *data)
         props, "selected_person", obs_module_text("TrackFilter.TargetPerson"),
         OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 
-    if (visible.empty()) {
+    if (ids.empty()) {
         const size_t index = obs_property_list_add_int(
             people_list, obs_module_text("TrackFilter.NoPersons"), 0);
         obs_property_list_item_disable(people_list, index, true);
     } else {
         size_t display_index = 1;
-        for (const auto &person : visible) {
+        for (const auto id : ids) {
             char label[128];
             std::snprintf(label, sizeof(label), "%s %zu",
                           obs_module_text("TrackFilter.PersonItem"),
                           display_index++);
             obs_property_list_add_int(
-                people_list, label, static_cast<long long>(person.id));
+                people_list, label, static_cast<long long>(id));
         }
     }
 
@@ -673,7 +687,7 @@ void filter_update(void *data, obs_data_t *settings)
         const int64_t requested =
             obs_data_get_int(settings, "selected_person");
         if (requested > 0) {
-            std::lock_guard<std::mutex> lock(filter->people_mutex);
+            std::lock_guard<std::mutex> lock(filter->properties_mutex);
             const auto person =
                 filter->people.person(static_cast<uint64_t>(requested));
             if (person && person->visible)
@@ -682,24 +696,30 @@ void filter_update(void *data, obs_data_t *settings)
         }
     }
 
-    filter->settings.output_width = static_cast<uint32_t>(std::clamp<int64_t>(
+    TrackerSettings updated{};
+    updated.output_width = static_cast<uint32_t>(std::clamp<int64_t>(
         obs_data_get_int(settings, "output_width"), 64, 8192));
-    filter->settings.output_height = static_cast<uint32_t>(std::clamp<int64_t>(
+    updated.output_height = static_cast<uint32_t>(std::clamp<int64_t>(
         obs_data_get_int(settings, "output_height"), 64, 8192));
-    filter->settings.zoom = std::clamp(
+    updated.zoom = std::clamp(
         static_cast<float>(obs_data_get_double(settings, "zoom")),
         1.0f, maximum_zoom(filter->source_width, filter->source_height));
-    filter->settings.head_margin_factor = std::clamp(
+    updated.head_margin_factor = std::clamp(
         static_cast<float>(obs_data_get_double(settings, "head_margin")),
         -1.0f, 1.0f);
-    filter->settings.smoothing = std::clamp(
+    updated.smoothing = std::clamp(
         static_cast<float>(obs_data_get_double(settings, "smoothing")),
         0.01f, 1.0f);
     const float deadzone_max = maximum_deadzone(
-        filter->source_width, filter->source_height, filter->settings);
-    filter->settings.deadzone_px = std::clamp(
+        filter->source_width, filter->source_height, updated);
+    updated.deadzone_px = std::clamp(
         static_cast<float>(obs_data_get_double(settings, "deadzone")),
         0.0f, deadzone_max);
+
+    {
+        std::lock_guard<std::mutex> lock(filter->properties_mutex);
+        filter->settings = updated;
+    }
 
     const float min_scale = minimum_detection_scale(
         filter->source_width, filter->source_height);
@@ -711,7 +731,7 @@ void filter_update(void *data, obs_data_t *settings)
                                               track_delegate::platform_gpu_supported);
     if (requested_delegate != filter->delegate)
         obs_data_set_int(settings, "delegate", filter->delegate);
-    filter->tracker.set_settings(filter->settings);
+    filter->tracker.set_settings(updated);
 
     const int fps_max = std::max(1, filter->source_fps_limit);
     filter->inference_fps = std::clamp(
@@ -727,12 +747,14 @@ void filter_update(void *data, obs_data_t *settings)
         filter->last_bridge_runtime_error.clear();
         filter->last_result_timestamp_us = 0;
         filter->last_submit_us = 0;
+        for (auto &slot : filter->stages)
+            slot.contains_frame = false;
         filter->tracker.reset();
 #ifdef TRACK_ENABLE_DOCK
         filter->dock_state->reset();
 #endif
         {
-            std::lock_guard<std::mutex> lock(filter->people_mutex);
+            std::lock_guard<std::mutex> lock(filter->properties_mutex);
             filter->people.reset();
             filter->selected_person_id = 0;
             filter->visible_person_ids.clear();
@@ -757,9 +779,7 @@ void *filter_create(obs_data_t *settings, obs_source_t *source)
             (binary_path.size() >= 3 &&
              binary_path.compare(binary_path.size() - 3, 3, ".so") == 0) ||
             (binary_path.size() >= 4 &&
-             binary_path.compare(binary_path.size() - 4, 4, ".dll") == 0) ||
-            (binary_path.size() >= 6 &&
-             binary_path.compare(binary_path.size() - 6, 6, ".dylib") == 0);
+             binary_path.compare(binary_path.size() - 4, 4, ".dll") == 0);
         const std::string binary_directory =
             looks_like_file && separator != std::string::npos
                 ? binary_path.substr(0, separator)
@@ -781,14 +801,14 @@ void *filter_create(obs_data_t *settings, obs_source_t *source)
 #endif
 
     char *resource_path = obs_module_file("mediapipe");
-    char *graph_path = obs_module_file("mediapipe/pose_landmarker_lite.task");
+    char *model_path = obs_module_file("mediapipe/pose_landmarker_lite.task");
     if (resource_path) {
         filter->resource_root = resource_path;
         bfree(resource_path);
     }
-    if (graph_path) {
-        filter->graph_path = graph_path;
-        bfree(graph_path);
+    if (model_path) {
+        filter->model_path = model_path;
+        bfree(model_path);
     }
 
     obs_enter_graphics();
@@ -797,10 +817,10 @@ void *filter_create(obs_data_t *settings, obs_source_t *source)
     filter->inference_render = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     char *effect_path = obs_module_file("effects/track_crop.effect");
     char *errors = nullptr;
-    if (effect_path)
+    if (effect_path) {
         filter->crop_effect = gs_effect_create_from_file(effect_path, &errors);
-    if (effect_path)
         bfree(effect_path);
+    }
     if (errors) {
         blog(LOG_ERROR, "[Tracking Person] effect: %s", errors);
         bfree(errors);
@@ -882,14 +902,7 @@ void filter_render(void *data, gs_effect_t *)
             kMinInferenceDimension,
             static_cast<uint32_t>(filter->source_height * scale));
 
-        if (render_inference_texture(filter, captured.texture, inference_width,
-                                     inference_height)) {
-            gs_texture_t *inference_texture =
-                gs_texrender_get_texture(filter->inference_render);
-            if (inference_texture)
-                stage_and_submit(filter, inference_texture, inference_width,
-                                 inference_height);
-        }
+        stage_and_submit(filter, captured.texture, inference_width, inference_height);
     }
 
     draw_crop(filter, captured.texture);
@@ -897,12 +910,16 @@ void filter_render(void *data, gs_effect_t *)
 
 uint32_t filter_width(void *data)
 {
-    return static_cast<TrackFilter *>(data)->settings.output_width;
+    auto *filter = static_cast<TrackFilter *>(data);
+    std::lock_guard<std::mutex> lock(filter->properties_mutex);
+    return filter->settings.output_width;
 }
 
 uint32_t filter_height(void *data)
 {
-    return static_cast<TrackFilter *>(data)->settings.output_height;
+    auto *filter = static_cast<TrackFilter *>(data);
+    std::lock_guard<std::mutex> lock(filter->properties_mutex);
+    return filter->settings.output_height;
 }
 
 obs_source_info make_filter_info()
@@ -923,7 +940,7 @@ obs_source_info make_filter_info()
     info.video_render = filter_render;
     return info;
 }
-} // namespace
+}
 
 bool obs_module_load(void)
 {

@@ -11,7 +11,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $stage = Join-Path $root $TrackStage
 $payload = Join-Path $stage $TrackZipName
 if (!(Test-Path -LiteralPath $payload -PathType Leaf)) { throw "Run scripts/windows/Build.cmd first. Missing $payload" }
-$suffix = if ($TrackArchitecture -eq 'arm64') { 'win-arm64' } else { 'win64' }
+$suffix = if ($TrackArchitecture -eq 'arm64') { 'win-arm64' } else { 'win-x86_64' }
 $name = "obs-track-filter-${Revision}_$suffix"
 $dist = Join-Path $root 'dist'
 $work = New-TrackTempDirectory $dist

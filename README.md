@@ -22,12 +22,12 @@ GPU Support: Linux, macOS.
 
 ### Windows
 
-For native OBS on x86_64 or amd64, use `obs-track-filter-x64.zip`; for arm64, use `obs-track-filter-arm64.zip`.
+For native OBS on x86_64 or amd64, use `obs-track-filter-x86_64.zip`; for arm64, use `obs-track-filter-arm64.zip`.
 
 After downloading the release, unpack the archive and run the installation file:
 
 ```powershell
-cd obs-track-filter-{REVISION}_win64-{ARCH}
+cd obs-track-filter-{REVISION}_win-{ARCH}
 .\scripts\Install.cmd
 ```
 
@@ -35,14 +35,14 @@ If you prefer manual installation, extract the entire `obs-track-filter` folder 
 
 ### Linux
 
-For native OBS on x86_64, use `obs-track-filter_linux-x86_64.tar.gz`. The same archive has been tested on Ubuntu 24.04, ALT Regular and Arch Linux. It is not intended for Flatpak OBS.
+For native OBS on x86_64, use `obs-track-filter_linux-x86_64.tar.gz`; for amd64, use `obs-track-filter_linux-amd64.tar.gz`. The same archive has been tested on Ubuntu 24.04, ALT Regular and Arch Linux. It is not intended for Flatpak OBS.
 
 Extract the entire `obs-track-filter` folder into `~/.config/obs-studio/plugins/` (or `$XDG_CONFIG_HOME/obs-studio/plugins/` if set). For example:
 
 ```bash
 plugins="${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins"
 mkdir -p -- "$plugins"
-tar -xzf obs-track-filter-linux-x86_64.tar.gz -C "$plugins"
+tar -xzf obs-track-filter-linux-{ARCH}.tar.gz -C "$plugins"
 ```
 
 ### macOS

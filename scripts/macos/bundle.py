@@ -77,7 +77,6 @@ def relocate(bundle, obs):
             elif binary == main and "obs-frontend-api" in Path(dep).name:
                 new = frontdest
             elif binary == main and ("Qt" in Path(dep).name or re.search(r"Qt\w+\.framework/", dep)):
-                # Resolve against OBS's own frameworks, not the SDK or a second Qt copy.
                 match = re.search(r"(Qt\w+\.framework/.*)$", dep)
                 candidate = frameworks / (match[1] if match else Path(dep).name)
                 c.check(candidate.is_file(), f"Qt library not shipped with OBS: {dep}")
@@ -223,11 +222,11 @@ def release(revision, identity=None, profile=None):
         "--notary-profile requires a Developer ID signing identity.",
     )
     staged = verify_stage()
-    name = f"{c.NAME}_{revision}_macos-{c.ARCH}"
+    name = f"{c.NAME}-{revision}_macos-{c.ARCH}"
     out = c.ROOT / "dist"
     out.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=out) as tmp:
-        tmp = Path(tmp)
+    with tempfile.TemporaryDirectory(dir=out) as temp_dir:
+        tmp = Path(temp_dir)
         folder = tmp / name
         folder.mkdir()
         bundle = tmp / c.BUNDLE

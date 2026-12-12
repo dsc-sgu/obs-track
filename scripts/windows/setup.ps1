@@ -58,6 +58,7 @@ if (!$ObsCMakePrefixPath) {
     $sdk = Join-Path $ObsSourceDir "build_$TrackArchitecture"
     $config = Join-Path $sdk 'libobs\libobsConfig.cmake'
     $libraries = @(Get-ChildItem -LiteralPath (Join-Path $sdk 'libobs') -Filter 'obs.lib' -File -Recurse -ErrorAction SilentlyContinue)
+    $targets = @('obs-frontend-api')
     if (!(Test-Path -LiteralPath $config -PathType Leaf) -or !$libraries.Count) {
         if (Test-Path -LiteralPath (Join-Path $ObsSourceDir '.git')) {
             Invoke-Checked $git @('submodule','update','--init','--recursive') $ObsSourceDir
@@ -75,9 +76,10 @@ if (!$ObsCMakePrefixPath) {
             $configure += "-DQT_HOST_PATH:PATH=$($hostQt.Replace('\','/'))"
         }
         Invoke-Checked $cmake $configure $ObsSourceDir
-        Invoke-Checked $cmake @('--build',$sdk,'--config','RelWithDebInfo','--target','libobs','obs-frontend-api','--parallel') $ObsSourceDir
+        $targets = @('libobs','obs-frontend-api')
     }
-    Invoke-Checked $cmake @('--build',$sdk,'--config','RelWithDebInfo','--target','obs-frontend-api','--parallel') $ObsSourceDir
+    $arguments = @('--build',$sdk,'--config','RelWithDebInfo','--target') + $targets + @('--parallel')
+    Invoke-Checked $cmake $arguments $ObsSourceDir
     $ObsCMakePrefixPath = Join-Path $sdk 'libobs'
 }
 $prefix = Get-Item -LiteralPath $ObsCMakePrefixPath

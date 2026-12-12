@@ -162,43 +162,7 @@ if [[ ! -f "$bridge" || ! -s "$bridge" ]]; then
   printf 'Missing or empty Tasks bridge: %s\n' "$bridge" >&2
   exit 1
 fi
-LC_ALL=C python3 - "$bridge" <<'PY'
-import subprocess
-import sys
-
-required = {"track_mp_" + name for name in (
-    "api_version", "create", "destroy", "submit_rgba", "latest_result", "last_error"
-)}
-# libstdc++ can emit these three out-of-line std::string methods as weak functions.
-weak_string_methods = {
-    "_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6substrEmm",
-    "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE4swapERS4_",
-    "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEaSEOS4_",
-}
-table = subprocess.check_output(["readelf", "--dyn-syms", "--wide", sys.argv[1]], text=True)
-found, unexpected, weak_methods = set(), [], set()
-for row in table.splitlines():
-    fields = row.split()
-    if len(fields) < 8 or not fields[0].endswith(":") or not fields[0][:-1].isdigit():
-        continue
-    kind, binding, visibility, section, name = fields[3:8]
-    if section == "UND" or binding == "LOCAL" or visibility in {"HIDDEN", "INTERNAL"}:
-        continue
-    if name in required and kind == "FUNC" and binding == "GLOBAL" and visibility in {"DEFAULT", "PROTECTED"}:
-        found.add(name)
-    elif name in weak_string_methods and (kind, binding, visibility) == ("FUNC", "WEAK", "DEFAULT"):
-        weak_methods.add(name)
-    else:
-        unexpected.append(f"{kind} {binding} {visibility} {name}")
-
-for name in sorted(required - found):
-    print(f"Missing public C function: {name}", file=sys.stderr)
-for symbol in unexpected:
-    print(f"Unexpected public symbol: {symbol}", file=sys.stderr)
-if found != required or unexpected:
-    sys.exit(1)
-print(f"Bridge exports OK: {len(found)} C API functions, {len(weak_methods)} weak std::string helpers.")
-PY
+python3 "$src/scripts/linux/package-archive.py" --check-bridge "$bridge"
 
 sdk_args=()
 if [[ -n "${libobs_DIR:-}" ]]; then
@@ -232,9 +196,11 @@ if [[ ${TRACK_CHECK_GPU:-0} == 1 ]]; then
     "$bundle/bin/64bit/obs-track-filter-runtime/libtrack_mediapipe.so" \
     "$bundle/data/mediapipe/pose_landmarker_lite.task" --gpu
 fi
+python3 "$src/scripts/linux/package-archive.py" --record-stage --stage "$stage"
 if [[ -e "$build/stage" || -L "$build/stage" ]]; then
   mv -T -- "$build/stage" "$next/previous"
 fi
 mv -T -- "$stage" "$build/stage"
 printf 'Stage ready: %s\n' "$build/stage"
-printf 'Package: python3 scripts/linux/package-archive.py --stage %q\n' "$build/stage"
+printf 'Package both architectures: python3 scripts/linux/package-archive.py\n'
+printf 'Package this stage only: python3 scripts/linux/package-archive.py --stage %q\n' "$build/stage"
