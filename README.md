@@ -35,6 +35,8 @@ If you prefer manual installation, extract the entire `obs-track-filter` folder 
 
 ### Linux
 
+The Linux build targets native OBS Studio **30.0 or later**. OBS 30.0.2 is the reference build and test version on Ubuntu 24.04.
+
 For native OBS on x86_64, use `obs-track-filter_linux-x86_64.tar.gz`; for amd64, use `obs-track-filter_linux-amd64.tar.gz`. The same archive has been tested on Ubuntu 24.04, ALT Regular and Arch Linux. It is not intended for Flatpak OBS.
 
 Extract the entire `obs-track-filter` folder into `~/.config/obs-studio/plugins/` (or `$XDG_CONFIG_HOME/obs-studio/plugins/` if set). For example:

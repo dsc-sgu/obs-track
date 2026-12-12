@@ -2,9 +2,9 @@
 
 ## 1. Choose a build environment
 
-For the shared **x86_64** (`amd64`) archive, use Ubuntu 24.04 (a host, VM, or `ubuntu:24.04` container) with native OBS Studio 30 and its matching SDK from Ubuntu APT. ALT Linux is also supported by the setup script for local builds.
+The Linux build targets native OBS Studio **30.0 or later**. For the shared **x86_64** (`amd64`) archive, use Ubuntu 24.04 (a host, VM, or `ubuntu:24.04` container) with OBS Studio and its matching SDK from Ubuntu APT. Ubuntu 24.04 provides OBS **30.0.2** by default; this is the build and test baseline. Compatibility with upstream 30.0.0 is expected at the OBS ABI level, but the finished archive has not been tested on that exact version. ALT Linux is also supported by the setup script for local builds.
 
-For **aarch64** (`arm64`), repeat the build in a native ARM64 Linux environment with a matching OBS runtime and SDK..
+For **aarch64** (`arm64`), repeat the build in a native ARM64 Linux environment with a matching OBS runtime and SDK.
 
 ## 2. Install build dependencies
 
