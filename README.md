@@ -20,6 +20,19 @@ GPU Support: Linux, macOS.
 
 ## Installing
 
+### Windows
+
+For native OBS on x86_64 or amd64, use `obs-track-filter_windows-x64.zip`; for arm64, use `obs-track-filter-windows-arm64.zip`.
+
+After downloading the release, unpack the archive and run the installation file:
+
+```powershell
+cd obs-track-filter-{REVISION}_win64
+.\scripts\Install.cmd
+```
+
+If you prefer manual installation, extract the entire `obs-track-filter` folder into `C:\ProgramData\obs-studio\plugins`.
+
 ### Linux
 
 For native OBS on x86_64, use `obs-track-filter-linux-x86_64.tar.gz`. The same archive has been tested on Ubuntu 24.04, ALT Regular and Arch Linux. It is not intended for Flatpak OBS.
