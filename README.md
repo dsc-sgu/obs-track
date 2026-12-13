@@ -49,14 +49,16 @@ tar -xzf obs-track-filter-linux-{ARCH}.tar.gz -C "$plugins"
 
 ### macOS
 
-For native OBS on x86_64 or amd64, use `obs-track-filter-x86_64.zip`; for arm64, use `obs-track-filter-arm64.zip`.
+Download `obs-track-filter-{REVISION}_macos-arm64.dmg` for Apple Silicon or
+`obs-track-filter-{REVISION}_macos-x86_64.dmg` for Intel. The plugin and OBS
+must use the same architecture.
 
-After downloading the release, unpack the archive and run the installation file:
+Open the disk image, quit OBS Studio app, and open `scripts/Install.command`
+inside the mounted volume. Do not drag the plugin into Applications.
+To uninstall it, quit OBS and run `scripts/Uninstall.command`.
 
-```bash
-cd obs-track-filter-{REVISION}_macos-{ARCH}
-./scripts/Install.command
-```
+If using a ZIP distribution instead, extract the entire archive before running
+`scripts/Install.command`. Keep the scripts, plugin ZIP and checksum together.
 
 ## Building from source
 
@@ -65,6 +67,32 @@ The plugin was built and tested on macOS (13+), Windows 10 and Linux (Ubuntu 24.
 - Linux: [build from source](BUILDING-LINUX.md).
 - macOS: [build from source](BUILDING-MACOS.md).
 - Windows: [build from source](BUILDING-WINDOWS.md).
+
+### Building a macOS release
+
+From the repository root, prepare the dependencies, build the plugin and create
+a DMG for the current Mac architecture:
+
+```bash
+export DEVELOPER_DIR=/Library/Developer/CommandLineTools
+
+TRACK_JOBS=2 ./scripts/macos/Setup.command --bazel-root "$PWD/.deps/bazel" &&
+TRACK_JOBS=2 ./scripts/macos/Build.command --check-gpu &&
+./scripts/macos/Package.command --architecture native --format dmg --revision 1
+```
+
+Install the [macOS build prerequisites](BUILDING-MACOS.md) before running these
+commands. Full Xcode is not required. Setup must be repeated if `.deps/` has
+been removed; packaging requires a completed build in `stage/`.
+
+The DMG and its `.dmg.sha256` checksum are written to `dist/`. Upload both to
+the GitHub release. Use `--format both` to also create a ZIP, or `--format zip`
+for ZIP only (the default). Increase `--revision` for each new distribution.
+Packaging does not build other architectures: `--architecture all` requires
+completed arm64 and x86_64 builds.
+
+By default the disk image is not signed or notarized. Developer ID signing and
+notarization options are described in [Packaging](BUILDING-MACOS.md#packaging).
 
 ## License
 
