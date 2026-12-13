@@ -11,6 +11,7 @@ contents_files=(
   "Resources/locale/en-US.ini" "Resources/locale/ru-RU.ini"
   "Resources/licenses/OpenCV.txt" "Resources/licenses/MediaPipe.txt"
   "Resources/licenses/OBS.txt" "Resources/licenses/SIMDe.txt" "Resources/licenses/zlib.txt"
+  "Resources/licenses/Tracking-Person.txt" "Resources/licenses/README.md"
 )
 
 fail() { echo "ERROR: $*" >&2; exit 1; }

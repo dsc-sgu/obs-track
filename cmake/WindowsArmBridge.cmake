@@ -23,9 +23,3 @@ target_compile_definitions(track_mediapipe PRIVATE TRACK_MP_BRIDGE_BUILD TRACK_M
 target_include_directories(track_mediapipe PRIVATE include bridge/mediapipe-c-0.10.35)
 target_link_libraries(track_mediapipe PRIVATE "${mp_import}")
 add_dependencies(obs-track-filter track_mediapipe)
-set(mp_license "${PROJECT_SOURCE_DIR}/bridge/mediapipe-c-0.10.35/LICENSE")
-add_custom_command(TARGET obs-track-filter POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E make_directory "${TRACK_STAGE_DIR}/obs-track-filter/data/licenses"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${mp_license}" "${TRACK_STAGE_DIR}/obs-track-filter/data/licenses/MediaPipe.txt"
-  VERBATIM)
-install(FILES "${mp_license}" DESTINATION "obs-track-filter/data/licenses" RENAME MediaPipe.txt)

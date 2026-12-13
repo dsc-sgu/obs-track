@@ -8,6 +8,11 @@ $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $RequiredFiles = @(
     "CMakeLists.txt",
     "CMakePresets.json",
+    "LICENSE",
+    "README.md",
+    "licenses\SIMDe.txt",
+    "licenses\OpenCV-3.4.10.txt",
+    "licenses\zlib-OpenCV-3.4.10.txt",
     "src\track-filter.cpp",
     "src\tracking-dock.cpp",
     "src\tracking-dock.hpp",

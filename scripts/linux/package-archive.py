@@ -23,6 +23,11 @@ CV_NAME = re.compile(r"libopencv_[a-z0-9_]+\.so\.[0-9]+(?:\.[0-9]+)*")
 ARCHES = {"Advanced Micro Devices X86-64": "x86_64", "AArch64": "aarch64"}
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("LD_")}
 ENV["LC_ALL"] = "C"
+RELEASE_LICENSES = {
+    "Tracking-Person.txt": ROOT / "LICENSE",
+    "MediaPipe.txt": ROOT / "bridge/mediapipe-c-0.10.35/LICENSE",
+    "SIMDe.txt": ROOT / "licenses/SIMDe.txt",
+}
 BRIDGE_FUNCTIONS = {"track_mp_" + name for name in (
     "api_version", "create", "destroy", "submit_rgba", "latest_result", "last_error"
 )}
@@ -149,6 +154,10 @@ def publish(bundle, dest, files, info):
         metadata = Path(temp) / "bundle-info.json"
         metadata.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         extra = {Path(metadata.name): metadata, Path("README.md"): ROOT / "README.md"}
+        license_dir = Path("licenses")
+        extra.update({license_dir / name: path for name, path in RELEASE_LICENSES.items()})
+        if license_dir / "OpenCV-LICENSE" in files:
+            extra[license_dir / "zlib.txt"] = ROOT / "licenses/zlib-OpenCV-4.6.0.txt"
         with (
             archive.open("wb") as raw,
             gzip.GzipFile(fileobj=raw, filename="", mode="wb", mtime=0) as stream,

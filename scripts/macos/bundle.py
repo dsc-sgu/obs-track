@@ -261,10 +261,20 @@ def release(revision, identity=None, profile=None):
             shutil.copy2(c.ROOT / "scripts/macos" / entry, target)
             if entry.endswith(".command"):
                 target.chmod(target.stat().st_mode | 0o111)
+        release_licenses = folder / "licenses"
+        release_licenses.mkdir()
+        for entry in c.LICENSES:
+            shutil.copy2(bundle / "Contents/Resources/licenses" / entry, release_licenses / entry)
         result = tmp / (name + ".zip")
         zip_tree(folder, result)
+        expected = {
+            c.PAYLOAD, c.PAYLOAD + ".sha256",
+            "scripts/Install.command", "scripts/Uninstall.command", "scripts/plugin.sh",
+            *("licenses/" + entry for entry in c.LICENSES),
+        }
         with zipfile.ZipFile(result) as z:
-            c.check(len(z.namelist()) == 5, "Unexpected release contents.")
+            c.check(set(z.namelist()) == {name + "/" + entry for entry in expected},
+                    "Unexpected release contents.")
             for entry in ("scripts/Install.command", "scripts/Uninstall.command"):
                 c.check(
                     (z.getinfo(name + "/" + entry).external_attr >> 16) & 0o111,

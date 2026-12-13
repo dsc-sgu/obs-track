@@ -33,6 +33,8 @@ try {
             throw "Staged files differ from ZIP. Rebuild before packaging: $rel"
         }
     }
+    Copy-Item -LiteralPath (Join-Path $bundle 'data/licenses') `
+        -Destination (Join-Path $release 'licenses') -Recurse
     $zip = Join-Path $work "$name.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory($release, $zip,
         [IO.Compression.CompressionLevel]::Fastest, $true)
