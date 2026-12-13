@@ -215,7 +215,34 @@ def publish_stage(work):
         raise
 
 
-def release(revision, identity=None, profile=None):
+def notarize(archive, profile):
+    print("Submitting to Apple for notarization:", archive.name, flush=True)
+    result = json.loads(c.run(
+        "xcrun", "notarytool", "submit", archive,
+        "--keychain-profile", profile, "--wait", "--output-format", "json",
+        capture=True,
+    ))
+    c.check(result.get("status") == "Accepted", f"Apple notarization failed: {result}")
+    print("Apple accepted submission", result.get("id", ""))
+
+
+def disk_image(folder, output, identity=None, profile=None):
+    c.run("hdiutil", "create", "-volname", "OBS Tracking Person",
+          "-srcfolder", folder, "-fs", "HFS+", "-format", "UDZO", output)
+    c.run("hdiutil", "verify", output)
+    if identity and identity != "-":
+        c.run("codesign", "--force", "--sign", identity, output)
+        c.run("codesign", "--verify", "--strict", output)
+    if profile:
+        notarize(output, profile)
+        c.run("xcrun", "stapler", "staple", output)
+        c.run("xcrun", "stapler", "validate", output)
+
+
+def release(revision, identity=None, profile=None, release_format="zip"):
+    c.check(release_format in ("zip", "dmg", "both"), "Unknown release format.")
+    if release_format in ("dmg", "both"):
+        c.check(shutil.which("hdiutil"), "hdiutil is required to create a DMG on macOS.")
     c.check(re.fullmatch(r"[1-9][0-9]*", revision), "Revision must be a positive integer.")
     c.check(
         not profile or (identity and identity != "-"),
@@ -235,23 +262,7 @@ def release(revision, identity=None, profile=None):
             sign(bundle, identity)
         archive = payload(bundle, folder)
         if profile:
-            print("Submitting the signed plugin ZIP to Apple for notarization.", flush=True)
-            result = json.loads(
-                c.run(
-                    "xcrun",
-                    "notarytool",
-                    "submit",
-                    archive,
-                    "--keychain-profile",
-                    profile,
-                    "--wait",
-                    "--output-format",
-                    "json",
-                    capture=True,
-                )
-            )
-            c.check(result.get("status") == "Accepted", f"Apple notarization failed: {result}")
-            print("Apple accepted submission", result.get("id", ""))
+            notarize(archive, profile)
         else:
             print("Test distribution. Apple notarization was not requested.")
         scripts = folder / "scripts"
@@ -265,21 +276,44 @@ def release(revision, identity=None, profile=None):
         release_licenses.mkdir()
         for entry in c.LICENSES:
             shutil.copy2(bundle / "Contents/Resources/licenses" / entry, release_licenses / entry)
-        result = tmp / (name + ".zip")
-        zip_tree(folder, result)
+        (folder / "INSTALL.txt").write_text(
+            "OBS Tracking Person — macOS\n\n"
+            "Quit OBS Studio (Command-Q), then open scripts/Install.command.\n"
+            "For a DMG, run it directly from the mounted image.\n"
+            "For a ZIP, extract the entire archive before installing.\n"
+            "Keep the scripts, plugin ZIP and .sha256 file together.\n\n"
+            "The plugin is installed for the current user in:\n"
+            "~/Library/Application Support/obs-studio/plugins/obs-track-filter.plugin\n\n"
+            "To uninstall, quit OBS and run scripts/Uninstall.command.\n",
+            encoding="utf-8",
+        )
         expected = {
-            c.PAYLOAD, c.PAYLOAD + ".sha256",
+            c.PAYLOAD, c.PAYLOAD + ".sha256", "INSTALL.txt",
             "scripts/Install.command", "scripts/Uninstall.command", "scripts/plugin.sh",
             *("licenses/" + entry for entry in c.LICENSES),
         }
-        with zipfile.ZipFile(result) as z:
-            c.check(set(z.namelist()) == {name + "/" + entry for entry in expected},
-                    "Unexpected release contents.")
-            for entry in ("scripts/Install.command", "scripts/Uninstall.command"):
-                c.check(
-                    (z.getinfo(name + "/" + entry).external_attr >> 16) & 0o111,
-                    "Lost executable permissions.",
-                )
-        dest = out / result.name
-        os.replace(result, dest)
-        print("Release:", dest, "\nSHA-256:", c.sha(dest))
+        c.check({p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+                == expected, "Unexpected release contents.")
+        for entry in ("scripts/Install.command", "scripts/Uninstall.command"):
+            c.check((folder / entry).stat().st_mode & 0o111, "Lost executable permissions.")
+        results = []
+        if release_format in ("zip", "both"):
+            result = tmp / (name + ".zip")
+            zip_tree(folder, result)
+            with zipfile.ZipFile(result) as z:
+                c.check(set(z.namelist()) == {name + "/" + entry for entry in expected},
+                        "Unexpected release contents.")
+                for entry in ("scripts/Install.command", "scripts/Uninstall.command"):
+                    c.check((z.getinfo(name + "/" + entry).external_attr >> 16) & 0o111,
+                            "Lost executable permissions.")
+            results.append(result)
+        if release_format in ("dmg", "both"):
+            result = tmp / (name + ".dmg")
+            disk_image(folder, result, identity, profile)
+            results.append(result)
+        for result in results:
+            dest = out / result.name
+            os.replace(result, dest)
+            digest = c.sha(dest)
+            c.atomic_write(out / (dest.name + ".sha256"), f"{digest}  {dest.name}\n")
+            print("Release:", dest, "\nSHA-256:", digest)

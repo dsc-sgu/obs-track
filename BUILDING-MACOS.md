@@ -78,20 +78,44 @@ After rebuilding, close OBS Studio and run `Install.command`.
 
 ## Packaging
 
-After building, run:
+Package a completed build for the current Mac architecture:
 
 ```bash
-./scripts/macos/Package.command --revision 1
+./scripts/macos/Package.command --architecture native --format dmg --revision 1
 ```
 
-The distribution archive will be available in `dist/`. It contains the plugin package and the install and uninstall commands. For the next release, specify a new version number.
+The compressed, read-only image and its SHA-256 checksum are written to `dist/`:
 
-By default, local ad hoc code signing is used without Apple notarization. To sign with a Developer ID certificate and submit for notarization:
+```text
+obs-track-filter-1_macos-arm64.dmg
+obs-track-filter-1_macos-arm64.dmg.sha256
+```
+
+Upload both files to the GitHub release. Users mount the image, quit OBS Studio,
+and open `scripts/Install.command` inside it. Installation instructions are
+included as `INSTALL.txt`. This plugin is not installed by dragging it into
+Applications.
+
+Use `--format zip` for a ZIP archive (the default), or `--format both` to create
+ZIP and DMG distributions in one run. All formats include the plugin ZIP, its
+checksum, install and uninstall scripts, and license files.
+
+`--architecture native` packages the current Mac architecture. You can also
+specify `arm64`, `x86_64`, or `all` (the default). Each selected architecture
+must have a completed build in `stage/`; packaging does not compile the plugin
+or create a universal binary. Use a new revision number for each distribution.
+
+For a signed and notarized DMG:
 
 ```bash
-./scripts/macos/Package.command --revision 1 \
+./scripts/macos/Package.command --architecture native --format dmg --revision 1 \
   --identity "Developer ID Application: NAME (TEAMID)" \
   --notary-profile "PROFILE"
 ```
 
 The signing certificate and `notarytool` profile must be configured in advance.
+The script signs the plugin, submits its ZIP for notarization, creates and signs
+the DMG, submits the DMG, and staples and validates its notarization ticket.
+Without these options, the plugin retains its ad hoc signature; the disk image
+is not signed or notarized. A failure aborts packaging before publishing the
+new distribution files.

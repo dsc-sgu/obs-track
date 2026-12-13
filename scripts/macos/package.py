@@ -5,13 +5,15 @@ from bundle import release
 
 
 def package():
-    parser = argparse.ArgumentParser(description="Build a macOS user ZIP from the tested stage")
+    parser = argparse.ArgumentParser(description="Package a completed macOS build")
+    parser.add_argument("--format", choices=("zip", "dmg", "both"), default="zip",
+                        help="release format (default: zip)")
     parser.add_argument("--revision", default="2")
     parser.add_argument("--identity", help="Developer ID Application signing identity")
     parser.add_argument(
         "--notary-profile", help="Submit to Apple using this local Keychain profile"
     )
-        parser.add_argument(
+    parser.add_argument(
         "--architecture",
         choices=("all", "native", "arm64", "x86_64"),
         default="all"
@@ -42,7 +44,7 @@ def package():
             c.ARCH = arch
             c.STAGE = c.ROOT / "stage" / arch
             c.PAYLOAD = f"{c.NAME}-{arch}.zip"
-            release(args.revision, args.identity, args.notary_profile)
+            release(args.revision, args.identity, args.notary_profile, args.format)
     finally:
         c.ARCH, c.STAGE, c.PAYLOAD = saved
 
