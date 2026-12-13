@@ -68,32 +68,6 @@ The plugin was built and tested on macOS (13+), Windows 10 and Linux (Ubuntu 24.
 - macOS: [build from source](BUILDING-MACOS.md).
 - Windows: [build from source](BUILDING-WINDOWS.md).
 
-### Building a macOS release
-
-From the repository root, prepare the dependencies, build the plugin and create
-a DMG for the current Mac architecture:
-
-```bash
-export DEVELOPER_DIR=/Library/Developer/CommandLineTools
-
-TRACK_JOBS=2 ./scripts/macos/Setup.command --bazel-root "$PWD/.deps/bazel" &&
-TRACK_JOBS=2 ./scripts/macos/Build.command --check-gpu &&
-./scripts/macos/Package.command --architecture native --format dmg --revision 1
-```
-
-Install the [macOS build prerequisites](BUILDING-MACOS.md) before running these
-commands. Full Xcode is not required. Setup must be repeated if `.deps/` has
-been removed; packaging requires a completed build in `stage/`.
-
-The DMG and its `.dmg.sha256` checksum are written to `dist/`. Upload both to
-the GitHub release. Use `--format both` to also create a ZIP, or `--format zip`
-for ZIP only (the default). Increase `--revision` for each new distribution.
-Packaging does not build other architectures: `--architecture all` requires
-completed arm64 and x86_64 builds.
-
-By default the disk image is not signed or notarized. Developer ID signing and
-notarization options are described in [Packaging](BUILDING-MACOS.md#packaging).
-
 ## License
 
 OBS Tracking Person is licensed under the GNU General Public License, version 3 only (`GPL-3.0-only`). See `LICENSE` in the source tree or `Tracking-Person.txt` in the release's license directory. Third-party components retain their own licenses.
