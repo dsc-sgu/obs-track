@@ -66,4 +66,27 @@ The plugin was built and tested on macOS (13+), Windows 10 and Linux (Ubuntu 24.
 - macOS: [build from source](BUILDING-MACOS.md).
 - Windows: [build from source](BUILDING-WINDOWS.md).
 
+## License
+
+OBS Tracking Person is licensed under the GNU General Public License, version 3 only (`GPL-3.0-only`). See `LICENSE` in the source tree or `Tracking-Person.txt` in the release's license directory. Third-party components retain their own licenses.
+
+### Third-party licenses and notices
+
+Not every component below is included in every release. The full license texts are provided with the relevant binaries.
+
+| Component | Where used | License and upstream source |
+| --- | --- | --- |
+| MediaPipe Tasks 0.10.35, by Google and contributors | MediaPipe bridge on Linux, macOS and Windows; the Windows ARM64 release includes `libmediapipe.dll` | Apache-2.0 (`MediaPipe.txt`), [MediaPipe v0.10.35](https://github.com/google-ai-edge/mediapipe/tree/v0.10.35) |
+| MediaPipe Pose Landmarker Lite model, by Google | All releases with the default `pose_landmarker_lite.task` | Apache-2.0 (same text as `MediaPipe.txt`), [model card](https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite), [model file](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) |
+| OpenCV 4.6.0 | Linux archives with private OpenCV | Apache-2.0 (`OpenCV-LICENSE`), [OpenCV 4.6.0](https://github.com/opencv/opencv/tree/4.6.0) |
+| OpenCV 4.10.0 | macOS | Apache-2.0 (`OpenCV.txt`), [OpenCV 4.10.0](https://github.com/opencv/opencv/tree/4.10.0) |
+| OpenCV 3.4.10 | Windows x86_64 (`opencv_world3410.dll`); not Windows ARM64 | BSD-3-Clause (`OpenCV.txt`), [OpenCV 3.4.10](https://github.com/opencv/opencv/tree/3.4.10) |
+| zlib, by Jean-loup Gailly and Mark Adler | OpenCV builds that bundle zlib | zlib license (`zlib.txt`), see `3rdparty/zlib` in the matching OpenCV source |
+| SIMDe, by its contributors | Available through the OBS SDK headers at build time | MIT and CC0 notices (`SIMDe.txt`), [OBS SDK notice](https://github.com/obsproject/obs-studio/blob/30.0.2/libobs/util/simde/LICENSE.simde) |
+| OBS Studio and its SDK | External host and SDK; the OBS application is not included | GPL-2.0-or-later for libobs, [OBS source and licensing](https://github.com/obsproject/obs-studio) |
+
+The SHA-256 of the default Pose Landmarker Lite model is `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a`. If you substitute a different model or runtime, verify its license and update the release notices accordingly.
+
+Before distributing binaries, include any additional notices required by the components actually linked into that build. Provide the corresponding source as required by GPLv3, including the matching bridge sources, patches and build scripts. A link to the current branch alone is not a substitute for the matching source.
+
 ### Created by [@perfilovda](https://github.com/perfilovda), [@Ezhkin-Kot](https://github.com/Ezhkin-Kot), [@mickleon](https://github.com/mickleon), modern technology and a big heart ❤️

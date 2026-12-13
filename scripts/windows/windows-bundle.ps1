@@ -20,12 +20,16 @@ $TrackFiles = @(
     'data/locale/en-US.ini'
     'data/locale/ru-RU.ini'
     'data/mediapipe/pose_landmarker_lite.task'
+    'data/licenses/Tracking-Person.txt'
+    'data/licenses/README.md'
+    'data/licenses/MediaPipe.txt'
+    'data/licenses/SIMDe.txt'
 )
 
 if ($TrackArchitecture -eq 'arm64') {
-    $TrackFiles += 'bin/64bit/libmediapipe.dll','data/licenses/MediaPipe.txt'
+    $TrackFiles += 'bin/64bit/libmediapipe.dll'
 } else {
-    $TrackFiles += 'bin/64bit/opencv_world3410.dll'
+    $TrackFiles += 'bin/64bit/opencv_world3410.dll','data/licenses/OpenCV.txt','data/licenses/zlib.txt'
 }
 
 function Read-TrackMachine([IO.Stream]$Stream, [switch]$Dll) {

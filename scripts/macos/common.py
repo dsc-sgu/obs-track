@@ -44,6 +44,8 @@ SETTINGS = DEPS / ("macos-" + ARCH + ".json")
 PAYLOAD = NAME + "-" + ARCH + ".zip"
 CODES = ("MacOS/" + NAME, "Frameworks/" + BRIDGE, "Frameworks/" + CV)
 LICENSES = {
+    "Tracking-Person.txt": ROOT / "LICENSE",
+    "README.md": ROOT / "README.md",
     "OpenCV.txt": CV_SRC / "LICENSE",
     "MediaPipe.txt": MP / "LICENSE",
     "OBS.txt": OBS_HEADERS.parent / "COPYING",

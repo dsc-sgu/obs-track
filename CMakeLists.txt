@@ -89,6 +89,23 @@ if(WIN32)
   set(TRACK_BUNDLE_BIN "${TRACK_BUNDLE_ROOT}/bin/64bit")
   set(TRACK_BUNDLE_DATA "${TRACK_BUNDLE_ROOT}/data")
 
+  function(track_install_windows_license source filename)
+    set(path "${CMAKE_CURRENT_SOURCE_DIR}/${source}")
+    add_custom_command(TARGET obs-track-filter POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${TRACK_BUNDLE_DATA}/licenses"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${path}" "${TRACK_BUNDLE_DATA}/licenses/${filename}"
+      VERBATIM)
+    install(FILES "${path}" DESTINATION "obs-track-filter/data/licenses" RENAME "${filename}")
+  endfunction()
+  track_install_windows_license(LICENSE Tracking-Person.txt)
+  track_install_windows_license(README.md README.md)
+  track_install_windows_license(bridge/mediapipe-c-0.10.35/LICENSE MediaPipe.txt)
+  track_install_windows_license(licenses/SIMDe.txt SIMDe.txt)
+  if(windows_runtime_name STREQUAL "opencv_world3410.dll")
+    track_install_windows_license(licenses/OpenCV-3.4.10.txt OpenCV.txt)
+    track_install_windows_license(licenses/zlib-OpenCV-3.4.10.txt zlib.txt)
+  endif()
+
   add_custom_command(TARGET obs-track-filter POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${TRACK_BUNDLE_BIN}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${TRACK_BUNDLE_DATA}"
