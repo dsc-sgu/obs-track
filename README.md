@@ -6,6 +6,11 @@ The plugin is based on a [MediaPipe 0.10.35](https://github.com/google-ai-edge/m
 
 GPU Support: Linux, macOS.
 
+<p align="center">
+<img width="472" height="256" src="https://github.com/user-attachments/assets/c603d9c8-50b3-45c7-86d8-b4a990e3cf04" />
+<img width="211" height="256" src="https://github.com/user-attachments/assets/f272827a-6d62-455f-ab05-3b1fa68fd302" />
+</p>
+
 ## Usage
 
 - Add the "Tracking Person" filter to any source with an image (Media, Web-Cameras, etc.)
